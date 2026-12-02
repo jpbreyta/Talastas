@@ -47,7 +47,6 @@ class IctInventoryObserver implements ShouldHandleEventsAfterCommit
         'retired_count',
         'functional_count',
         'defective_count',
-        'defective_active_count',
         'functional_count_recorded',
     ];
 

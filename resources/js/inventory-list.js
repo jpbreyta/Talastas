@@ -41,17 +41,23 @@ export function installInventoryList() {
     const search = document.getElementById('inventoryInstitutionSearch');
     const statusFilter = document.getElementById('inventoryInstitutionFilter');
     const status = document.getElementById('inventorySearchStatus');
+    const statusIcon = status.querySelector('[data-inventory-status-icon]');
+    const statusLabel = status.querySelector('[data-inventory-status-label]');
     const results = () => page.querySelector('[data-inventory-results]');
     let controller;
     let sequence = 0;
     let timer;
 
     function setStatus(state, message = '') {
-        status.hidden = state === 'ready';
-        status.textContent = state === 'loading' ? 'Updating results…'
-            : state === 'error' ? `${message} Select Apply to retry.` : '';
-        status.classList.toggle('text-red-700', state === 'error');
-        status.classList.toggle('text-gray-600', state !== 'error');
+        const failed = state === 'error';
+        status.className = 'inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm '
+            + (failed ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-gray-200 bg-white text-gray-600');
+        statusIcon.className = state === 'loading' ? 'fa-solid fa-spinner fa-spin text-red-700'
+            : failed ? 'fa-solid fa-circle-exclamation text-amber-600' : 'fa-solid fa-boxes-stacked text-red-700';
+        const total = Number(results()?.dataset.total || 0);
+        statusLabel.textContent = state === 'loading' ? 'Updating results…'
+            : failed ? `${message} Change a filter or try again.`
+            : `${total.toLocaleString()} ${total === 1 ? 'institution' : 'institutions'}`;
     }
 
     function setBusy(root, busy) {
@@ -65,6 +71,9 @@ export function installInventoryList() {
         clearTimeout(timer);
         controller?.abort();
         sequence++;
+        const root = results();
+        if (root) setBusy(root, false);
+        setStatus('ready');
     }
 
     function syncControls(url) {
@@ -101,6 +110,9 @@ export function installInventoryList() {
             old.replaceWith(replacement);
             if (history !== 'none' && url.href !== window.location.href) {
                 window.history[history === 'replace' ? 'replaceState' : 'pushState'](null, '', url.href);
+            }
+            if (replacement.dataset.page && url.searchParams.has('page')) {
+                url.searchParams.set('page', replacement.dataset.page);
             }
             if (history === 'none') syncControls(url);
             setStatus('ready');
@@ -200,11 +212,6 @@ export function installInventoryList() {
 
     search.addEventListener('input', () => {
         cancel();
-        const root = results();
-        root.removeAttribute('aria-busy');
-        root.removeAttribute('inert');
-        root.classList.remove('opacity-60', 'pointer-events-none');
-        setStatus('ready');
         timer = window.setTimeout(() => refresh(inventoryListUrl(form, window.location.href), 'replace'), 300);
     });
 

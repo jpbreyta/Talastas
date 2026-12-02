@@ -39,7 +39,6 @@
                                     class="rounded-sm font-medium text-gray-900 transition hover:text-red-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2">
                                     {{ $item->asset_name }}
                                 </a>
-                                <p class="mt-1 text-xs text-gray-500">Defective within Active: {{ $item->defective_active_count === null ? 'Not recorded' : number_format($item->defective_active_count) }}</p>
                                 <p @if ($availabilityStatus === 'Availability Recorded') hidden @endif class="mt-1 text-xs text-amber-700">{{ $availabilityStatus === 'Availability Recorded' ? '' : $availabilityStatus }}</p>
                             </td>
                             <td class="px-4 py-3 text-xs text-gray-600">{{ $categoryLabel }}</td>

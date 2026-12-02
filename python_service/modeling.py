@@ -8,7 +8,7 @@ import math
 import re
 
 CONNECTIVITY_METHOD = 'advertised-speed-shortfall-v1'
-FIELDS = ['total', 'active', 'retired', 'functional', 'defective', 'defective_active']
+FIELDS = ['total', 'active', 'retired', 'functional', 'defective']
 
 
 def round_score(value):
@@ -91,17 +91,7 @@ def count_errors(row):
         key = field + '_count'
         value = quantity(row.get(key))
         if total is not None and value is not None and value > total:
-            label = 'Defective within Active' if field == 'defective_active' else field.capitalize()
-            errors[key] = label + ' units cannot exceed Total units.'
-    within_active = quantity(row.get('defective_active_count'))
-    for field in ['active_count', 'defective_count', 'total_count']:
-        raw = row.get(field)
-        if within_active is not None and raw is not None and raw != '' and quantity(raw) is None:
-            errors['defective_active_count'] = 'Recorded population counts must be valid to validate Defective within Active.'
-    for key, label in [('active_count', 'Active'), ('defective_count', 'general Defective')]:
-        population = quantity(row.get(key))
-        if within_active is not None and population is not None and within_active > population:
-            errors['defective_active_count'] = 'Defective within Active cannot exceed ' + label + '.'
+            errors[key] = field.capitalize() + ' units cannot exceed Total units.'
     return errors
 
 
@@ -110,9 +100,7 @@ def inventory_reason(rows, errors, required, data):
         return 'Record the expected applicable inventory: ' + ', '.join(data['missing_expected_inventory']) + '.'
     if not rows:
         return 'Record inventory in the selected calculation scope.'
-    labels = {'active_count': 'Record Active inventory counts.',
-              'defective_active_count': 'Record defective units within Active inventory.',
-              'total_count': 'Record Total inventory counts.', 'retired_count': 'Record Retired inventory counts.'}
+    labels = {'total_count': 'Record Total inventory counts.', 'defective_count': 'Record Defective inventory counts.', 'retired_count': 'Record Retired inventory counts.'}
     for index, row in enumerate(rows):
         for field in required:
             if field in errors[index]:
@@ -199,7 +187,7 @@ def calculate(data):
     rows = data.get('inventory')
     if rows is None:
         rows = [{field + '_count': data.get(field + '_applicable_inventory_count') for field in FIELDS}]
-    rows = [dict(row, functional_count=None) if row.get('functional_count_recorded') is False else row for row in rows]
+    rows = [dict(row, functional_count=(quantity(row.get('active_count')) if quantity(row.get('active_count')) is not None and quantity(row.get('retired_count')) is None and quantity(row.get('defective_count')) is None else None)) if row.get('functional_count_recorded') is False or ('functional_count_recorded' not in row and quantity(row.get('functional_count')) is None) else row for row in rows]
     assessment_rows = []
     for row in rows:
         normalized = {'label': row.get('label')}
@@ -220,13 +208,13 @@ def calculate(data):
         values = [quantity(row.get(key)) for row in rows]
         recorded[key] = sum(value is not None for value in values)
         totals[key] = sum(values) if rows and recorded[key] == len(rows) else None
-    infra_reason = inventory_reason(rows, errors, ['active_count', 'defective_active_count'], data)
+    infra_reason = inventory_reason(rows, errors, ['total_count', 'defective_count'], data)
     retired_reason = inventory_reason(rows, errors, ['total_count', 'retired_count'], data)
-    if infra_reason is None and totals['active_count'] == 0:
-        infra_reason = 'Active count must be greater than zero.'
+    if infra_reason is None and totals['total_count'] == 0:
+        infra_reason = 'Total count must be greater than zero.'
     if retired_reason is None and totals['total_count'] == 0:
         retired_reason = 'Total count must be greater than zero.'
-    infra = round_score(totals['defective_active_count'] / totals['active_count'] * 100) if infra_reason is None else None
+    infra = round_score(totals['defective_count'] / totals['total_count'] * 100) if infra_reason is None else None
     retired = round_score(totals['retired_count'] / totals['total_count'] * 100) if retired_reason is None else None
     connection_score, messages, connection_errors = connectivity(data)
     invalid.update(connection_errors)

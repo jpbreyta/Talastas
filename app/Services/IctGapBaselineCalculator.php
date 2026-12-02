@@ -6,15 +6,13 @@ class IctGapBaselineCalculator
 {
     public function calculate(array $payload): array
     {
-        $fields = ['total', 'active', 'retired', 'functional', 'defective', 'defective_active'];
+        $fields = ['total', 'active', 'retired', 'functional', 'defective'];
         $rows = $payload['inventory'] ?? [array_combine(
             array_map(fn ($field) => $field.'_count', $fields),
             array_map(fn ($field) => $payload[$field.'_applicable_inventory_count'] ?? null, $fields)
         )];
         $rows = array_map(function ($row) {
-            if (array_key_exists('functional_count_recorded', $row) && $row['functional_count_recorded'] === false) {
-                $row['functional_count'] = null;
-            }
+            $row['functional_count'] = InventoryCounts::functionalValue($row);
             return $row;
         }, $rows);
         $assessmentRows = array_map(function (array $row): array {
@@ -47,16 +45,16 @@ class IctGapBaselineCalculator
                 $invalid['inventory.'.$index.'.'.$field] = $message;
             }
         }
-        $infrastructureReason = $this->inventoryReason($rows, $errors, ['active_count', 'defective_active_count'], $payload);
+        $infrastructureReason = $this->inventoryReason($rows, $errors, ['total_count', 'defective_count'], $payload);
         $retirementReason = $this->inventoryReason($rows, $errors, ['total_count', 'retired_count'], $payload);
-        if ($infrastructureReason === null && $inputs['active_count'] === 0) {
-            $infrastructureReason = 'Active count must be greater than zero.';
+        if ($infrastructureReason === null && $inputs['total_count'] === 0) {
+            $infrastructureReason = 'Total count must be greater than zero.';
         }
         if ($retirementReason === null && $inputs['total_count'] === 0) {
             $retirementReason = 'Total count must be greater than zero.';
         }
         $infrastructure = $infrastructureReason === null
-            ? round($inputs['defective_active_count'] / $inputs['active_count'] * 100, 2) : null;
+            ? round($inputs['defective_count'] / $inputs['total_count'] * 100, 2) : null;
         $retirement = $retirementReason === null
             ? round($inputs['retired_count'] / $inputs['total_count'] * 100, 2) : null;
         $connectivity = (new InternetConnectivityAssessment)->assess($payload);
@@ -108,8 +106,7 @@ class IctGapBaselineCalculator
                 $raw = $row[$field] ?? null;
                 if ($raw === null || $raw === '') {
                     return match ($field) {
-                        'active_count' => 'Record Active inventory counts.',
-                        'defective_active_count' => 'Record defective units within Active inventory.',
+                        'defective_count' => 'Record Defective inventory counts.',
                         'total_count' => 'Record Total inventory counts.',
                         default => 'Record Retired inventory counts.',
                     };

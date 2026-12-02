@@ -351,7 +351,6 @@ class IctInventoryController extends Controller
                         $inventory?->retired_count,
                     'functional_count' =>
                         $inventory?->functional_count,
-                    'defective_active_count' => $inventory?->defective_active_count,
                     'defective_count' =>
                         $inventory?->defective_count,
                     'notes' => $inventory?->notes,
@@ -412,7 +411,6 @@ class IctInventoryController extends Controller
                         $item->retired_count,
                     'functional_count' =>
                         $item->functional_count,
-                    'defective_active_count' => $item->defective_active_count,
                     'defective_count' =>
                         $item->defective_count,
                     'notes' => $item->notes,
@@ -523,7 +521,6 @@ class IctInventoryController extends Controller
                 'active_count',
                 'retired_count',
                 'defective_count',
-                'defective_active_count',
             ] as $field) {
                 $rules["{$prefix}.*.{$field}"] = [
                     'nullable',
@@ -593,7 +590,7 @@ class IctInventoryController extends Controller
                                 : (string) ($item['asset_name'] ?? '')
                         );
                         $identityKey = $name !== '' ? 'name:'.$name : null;
-                        if ($identityKey !== null && collect(['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'])->contains(fn ($field) => isset($item[$field]) && $item[$field] !== '')) {
+                        if ($identityKey !== null && collect(['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'])->contains(fn ($field) => isset($item[$field]) && $item[$field] !== '')) {
                             if (isset($seen[$identityKey])) {
                                 $validator->errors()->add(
                                     "{$path}.asset_name",
@@ -638,7 +635,7 @@ class IctInventoryController extends Controller
                             }
                         }
 
-                        $countFields = ['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'];
+                        $countFields = ['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'];
                         $hasCounts = collect($countFields)->contains(fn ($field) => isset($item[$field]) && $item[$field] !== '');
                         if (! $hasCounts) {
                             continue;
@@ -899,7 +896,6 @@ class IctInventoryController extends Controller
                 'retired_count' => $counts,
                 'functional_count' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000'],
                 'defective_count' => $counts,
-                'defective_active_count' => $counts,
             ]
         );
 
@@ -997,8 +993,6 @@ class IctInventoryController extends Controller
             'component_id' => $partial
                 ? $existing?->component_id
                 : null,
-            'defective_active_count' => array_key_exists('defective_active_count', $validated)
-                ? $validated['defective_active_count'] : ($partial ? $existing?->defective_active_count : null),
             'functional_count' => array_key_exists('functional_count', $validated)
                 ? $validated['functional_count'] : ($partial ? $existing?->getRawOriginal('functional_count') : null),
             'functional_count_recorded' => array_key_exists('functional_count', $validated)
@@ -1106,7 +1100,12 @@ class IctInventoryController extends Controller
             InventoryCounts::quantity($item['defective_count'] ?? null);
         $functional = isset($item['functional_count']) && $item['functional_count'] !== ''
             ? (int) $item['functional_count'] : null;
-        $functionalRecorded = $item['functional_count_recorded'] ?? ($functional !== null);
+        $activeOnly = $active !== null && $retired === null && $defective === null
+            && ($functional === null || $functional === $active);
+        $functionalRecorded = $activeOnly ? false : ($item['functional_count_recorded'] ?? ($functional !== null));
+        if ($activeOnly) {
+            $functional = $active;
+        }
 
         return [
             'institution_id' => $institutionId,
@@ -1121,7 +1120,6 @@ class IctInventoryController extends Controller
             'retired_count' => $retired,
             'functional_count' => $functional,
             'defective_count' => $defective,
-            'defective_active_count' => InventoryCounts::quantity($item['defective_active_count'] ?? null),
             'functional_count_recorded' => $functionalRecorded,
 
             // Legacy fields retained for compatibility.

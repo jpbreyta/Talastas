@@ -71,7 +71,7 @@
 <body class="talastas-app h-dvh overflow-hidden font-sans antialiased bg-gray-50 @auth role-{{ auth()->user()->role }} @endauth">
 @include('partials.global-loader')
     @include('layouts.sidebar')
-    <div id="app" class="talastas-shell flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden">
+    <div id="app" class="talastas-shell flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden lg:pl-[200px]">
         @include('layouts.header')
 
         <main data-global-loader-region class="min-h-0 min-w-0 flex-1 @hasSection('dashboard-layout') flex flex-col overflow-hidden @else overflow-y-auto @endif">

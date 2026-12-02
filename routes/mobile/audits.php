@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\AuditController;
+use App\Http\Controllers\Api\AuditController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Route;
  | Audit Routes
  |--------------------------------------------------------------------------
  |
- | Authenticated users may view audit records. Creating, updating, and
- | deleting audits requires editor access and institution assignment.
+ | Authenticated users may read JSON audit records. Editors may submit or
+ | update assigned institutions; only administrators may delete records.
  |
  */
 
@@ -27,7 +27,9 @@ Route::middleware('rbac:editor')->group(function (): void {
     Route::put('/audits/{audit}', [AuditController::class, 'update'])
         ->whereNumber('audit')
         ->name('audits.update');
+});
 
+Route::middleware('rbac:admin')->group(function (): void {
     Route::delete('/audits/{audit}', [AuditController::class, 'destroy'])
         ->whereNumber('audit')
         ->name('audits.destroy');

@@ -39,11 +39,9 @@
                         <label for="validation_status" class="block text-sm font-medium text-gray-700">Validation Status</label>
                         <select name="validation_status" id="validation_status"
                             class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
-                            <option value="pending" @selected(old('validation_status') === 'pending')>Pending</option>
-                            <option value="validated" @selected(old('validation_status') === 'validated')>Validated</option>
-                            <option value="approved" @selected(old('validation_status') === 'approved')>Approved</option>
-                            <option value="flagged" @selected(old('validation_status') === 'flagged')>Flagged</option>
-                            <option value="revision_required" @selected(old('validation_status') === 'revision_required')>Revision Required</option>
+                            @foreach ($statusOptions as $statusOption)
+                                <option value="{{ $statusOption }}" @selected(old('validation_status', 'pending') === $statusOption)>{{ ucfirst(str_replace('_', ' ', $statusOption)) }}</option>
+                            @endforeach
                         </select>
                         @error('validation_status')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@endif
                     </div>

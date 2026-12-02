@@ -47,21 +47,20 @@
                                 Inventory Counts
                             </h2>
                             <p class="mt-1 text-xs text-gray-500">
-                                Blank availability quantities are not recorded. Active means deployed/in-service and may include defective units. Defective within Active is recorded separately.
+                                Blank availability quantities are not recorded. Active means deployed/in-service and may include defective units. Functional is automatically set to Active when Active is the only availability count entered.
                             </p>
                         </div>
 
                             </div>
 
                     <p @if ($ictInventory->availability_status === 'Availability Recorded') hidden @endif class="mb-3 text-sm text-amber-700">{{ $ictInventory->availability_status === 'Availability Recorded' ? '' : $ictInventory->availability_status }}</p>
-                    <div class="grid grid-cols-2 gap-3 md:grid-cols-6">
+                    <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
                         @foreach ([
                             ['Total', $total, 'text-gray-900'],
                             ['Active', $active, 'text-blue-700'],
                             ['Retired', $retired, 'text-slate-700'],
                             ['Functional', $ictInventory->functional_count, 'text-emerald-700'],
                                     ['Defective', $defective, 'text-red-700'],
-                            ['Defective within Active', $ictInventory->defective_active_count, 'text-red-700'],
                         ] as [$label, $value, $class])
                             <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 text-center">
                                 <p class="text-xs font-medium uppercase tracking-wide text-gray-500">

@@ -20,25 +20,35 @@ class AuditController extends Controller
     {
         $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', 'string', 'max:50'],
+            'status' => ['nullable', Rule::in(AuditRecord::STATUSES)],
+            'review_audit' => ['nullable', 'integer', Rule::exists('audit_records', 'audit_id')],
         ]);
 
         $user = $request->user();
+        abort_unless($user?->isAdmin(), 403);
+
+        $counts = AuditRecord::query()
+            ->selectRaw('validation_status, COUNT(*) as aggregate')
+            ->groupBy('validation_status')
+            ->pluck('aggregate', 'validation_status');
+        $statusCounts = collect(AuditRecord::STATUSES)
+            ->mapWithKeys(fn (string $status): array => [$status => (int) ($counts[$status] ?? 0)]);
 
         $query = AuditRecord::query()
-            ->with(['institution', 'auditor'])
+            ->with(['institution.barangay', 'institution.ictInventory', 'institution.internetConnections', 'auditor'])
             ->latest('audit_date');
 
-        if ($user->isEditor()) {
-            $query->whereHas('institution', function ($q) use ($user): void {
-                $q->whereHas('assignedUsers', fn ($a) => $a->whereKey($user->id));
-            });
+        $reviewAuditId = $request->input('review_audit');
+        if (filled($reviewAuditId)) {
+            $query->whereKey($reviewAuditId);
         }
 
         $search = trim((string) $request->query('q', ''));
         if ($search !== '') {
             $query->whereHas('institution', function ($q) use ($search): void {
-                $q->whereRaw('LOWER(name) LIKE ?', ['%' . mb_strtolower($search) . '%']);
+                $needle = '%' . mb_strtolower($search) . '%';
+                $q->whereRaw('LOWER(name) LIKE ?', [$needle])
+                    ->orWhereHas('barangay', fn ($barangay) => $barangay->whereRaw('LOWER(name) LIKE ?', [$needle]));
             });
         }
 
@@ -49,7 +59,20 @@ class AuditController extends Controller
 
         $audits = $query->paginate(20)->withQueryString();
 
-        return view('audits.index', compact('audits'));
+        $totalSubmissions = AuditRecord::query()->count();
+        $pendingCount = $statusCounts[AuditRecord::STATUS_PENDING];
+        $verifiedCount = $statusCounts[AuditRecord::STATUS_APPROVED] + $statusCounts[AuditRecord::STATUS_VALIDATED];
+        $attentionCount = $statusCounts[AuditRecord::STATUS_REVISION_REQUIRED] + $statusCounts[AuditRecord::STATUS_FLAGGED];
+
+        return view('audits.index', compact(
+            'audits',
+            'statusCounts',
+            'totalSubmissions',
+            'pendingCount',
+            'verifiedCount',
+            'attentionCount',
+            'reviewAuditId'
+        ));
     }
 
     public function create(Institution $institution): View
@@ -65,7 +88,11 @@ class AuditController extends Controller
             abort(403, 'You are not assigned to this institution.');
         }
 
-        return view('audits.create', compact('institution'));
+        $statusOptions = $user->isAdmin()
+            ? AuditRecord::STATUSES
+            : [AuditRecord::STATUS_PENDING];
+
+        return view('audits.create', compact('institution', 'statusOptions'));
     }
 
     public function store(
@@ -84,26 +111,33 @@ class AuditController extends Controller
             abort(403, 'You are not assigned to this institution.');
         }
 
+        $submittedStatus = $request->input('validation_status');
+        if ($user->isEditor() && in_array($submittedStatus, AuditRecord::REVIEWER_STATUSES, true)) {
+            throw ValidationException::withMessages([
+                'validation_status' => 'Only a System Administrator can assign a review status.',
+            ]);
+        }
+
+        if ($user->isAdmin() && filled($submittedStatus)) {
+            $request->validate(['validation_status' => ['required', Rule::in(AuditRecord::STATUSES)]]);
+        }
+
+        $validationStatus = $user->isAdmin()
+            ? ($submittedStatus ?: AuditRecord::STATUS_PENDING)
+            : AuditRecord::STATUS_PENDING;
+
         $validated = $request->validate([
             'audit_date' => ['required', 'date', 'before_or_equal:today'],
-            'validation_status' => ['required', Rule::in(AuditRecord::STATUSES)],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        DB::transaction(function () use ($institution, $user, $validated): void {
-            $audit = AuditRecord::create([
+        $auditRecord = DB::transaction(function () use ($institution, $user, $validated, $validationStatus): AuditRecord {
+            return AuditRecord::create([
                 'institution_id' => $institution->id,
                 'user_id' => $user->id,
                 'audit_date' => $validated['audit_date'],
-                'validation_status' => $validated['validation_status'],
+                'validation_status' => $validationStatus,
                 'notes' => $validated['notes'] ?? null,
-            ]);
-
-            $institution->update([
-                'last_audited_at' => $validated['audit_date'],
-                'audited_by' => $user->id,
-                'audit_notes' => $validated['notes'] ?? null,
-                'requires_audit' => false,
             ]);
         });
 
@@ -111,8 +145,9 @@ class AuditController extends Controller
             $user,
             $institution->name,
             $institution->id,
-            null,
-            route('institutions.show', $institution)
+            $auditRecord->audit_id,
+            $auditRecord->validation_status,
+            route('institutions.show', $institution, false)
         );
 
         return redirect()
@@ -129,8 +164,11 @@ class AuditController extends Controller
         }
 
         $audit->load('institution');
+        $statusOptions = request()->user()->isAdmin()
+            ? AuditRecord::STATUSES
+            : [$audit->validation_status];
 
-        return view('audits.edit', compact('audit'));
+        return view('audits.edit', compact('audit', 'statusOptions'));
     }
 
     public function update(
@@ -144,11 +182,34 @@ class AuditController extends Controller
             abort(403, 'You are not assigned to this institution.');
         }
 
-        $validated = $request->validate([
+        $editorAllowedStatuses = in_array($audit->validation_status, [
+            AuditRecord::STATUS_PENDING,
+            AuditRecord::STATUS_FLAGGED,
+            AuditRecord::STATUS_REVISION_REQUIRED,
+        ], true)
+            ? [AuditRecord::STATUS_PENDING]
+            : [$audit->validation_status];
+
+        $rules = [
             'audit_date' => ['required', 'date', 'before_or_equal:today'],
-            'validation_status' => ['required', Rule::in(AuditRecord::STATUSES)],
+            'validation_status' => ['required', Rule::in(
+                $user->isAdmin() ? AuditRecord::STATUSES : $editorAllowedStatuses
+            )],
             'notes' => ['nullable', 'string', 'max:5000'],
-        ]);
+        ];
+
+        try {
+            $validated = $request->validate($rules);
+        } catch (ValidationException $exception) {
+            if ($user->isAdmin() && $request->boolean('return_to_queue')) {
+                return redirect()
+                    ->route('audits.index', ['review_audit' => $audit->audit_id])
+                    ->withErrors($exception->errors())
+                    ->withInput();
+            }
+
+            throw $exception;
+        }
 
         $previousStatus = $audit->validation_status;
 
@@ -159,10 +220,6 @@ class AuditController extends Controller
                 'notes' => $validated['notes'] ?? null,
             ]);
 
-            $audit->institution->update([
-                'last_audited_at' => $validated['audit_date'],
-                'audit_notes' => $validated['notes'] ?? null,
-            ]);
         });
 
         if ($previousStatus !== $validated['validation_status']) {
@@ -172,25 +229,31 @@ class AuditController extends Controller
                 $validated['validation_status'],
                 $audit->institution_id,
                 $audit->audit_id,
-                route('institutions.show', $audit->institution)
+                route('institutions.show', $audit->institution, false)
             );
         }
 
+        if ($user->isAdmin() && $request->boolean('return_to_queue')) {
+            return redirect()
+                ->route('audits.index')
+                ->with('success', 'Audit decision saved for ' . $audit->institution->name . '.');
+        }
+
         return redirect()
-            ->route('audits.index')
-            ->with('success', 'Audit record updated successfully.');
+            ->route('institutions.show', $audit->institution_id)
+            ->with('success', $user->isAdmin() ? 'Audit review saved successfully.' : 'Quarterly audit updated and resubmitted successfully.');
     }
 
     public function destroy(AuditRecord $audit): RedirectResponse
     {
-        $user = request()->user();
-
-        if ($user->isEditor() && ! $user->canAccessInstitution($audit->institution)) {
-            abort(403, 'You are not assigned to this institution.');
-        }
+        abort_unless(request()->user()->isAdmin(), 403);
 
         $institutionId = $audit->institution_id;
         $audit->delete();
+
+        if (request()->user()->isAdmin() && request()->boolean('return_to_queue')) {
+            return redirect()->route('audits.index')->with('success', 'Audit record deleted successfully.');
+        }
 
         return redirect()
             ->route('institutions.show', $institutionId)

@@ -1,9 +1,14 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('page-title', 'Institution Details')
 @section('page-icon', 'fa-building')
 
 @section('content')
+    @if (session('success'))
+        <div class="mx-auto mt-4 max-w-7xl px-4 sm:px-6 lg:px-8" role="status">
+            <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{{ session('success') }}</div>
+        </div>
+    @endif
     @php
         $analytics = $institution->institutionAnalytics;
 
@@ -45,20 +50,6 @@
             default => filled($recommendationDetails['provider'] ?? null) ? $recommendationDetails['provider'] : 'Not available',
         };
 
-        $providerClasses = match ($providerKey) {
-            'gemini' => 'border-red-200 bg-red-50 text-red-700',
-            'groq' => 'border-orange-200 bg-orange-50 text-orange-700',
-            'local' => 'border-gray-200 bg-gray-50 text-gray-600',
-            default => 'border-gray-200 bg-white text-gray-500',
-        };
-
-        $providerIcon = match ($providerKey) {
-            'gemini' => 'fa-wand-magic-sparkles',
-            'groq' => 'fa-bolt',
-            'local' => 'fa-microchip',
-            default => 'fa-circle-question',
-        };
-
         $riskKey = strtolower((string) ($analytics?->risk_level ?? 'insufficient_data'));
         $riskLabel = $riskKey === 'assessed'
             ? 'Assessed'
@@ -73,20 +64,11 @@
             ? min(100, max(0, (float) $gapScore))
             : 0;
 
-        $scoreSource = $recommendationDetails['score_source'] ?? null;
-        $scoreSourceLabel = match ($scoreSource) {
-            'python', 'python_service' => 'Python analytics',
-            'laravel_fallback', 'local_deterministic_fallback' => 'Local score fallback',
-            default => $scoreSource ?: 'Not available',
-        };
-
         $priorities = $recommendationDetails['priorities'] ?? [];
 
         if (!is_array($priorities)) {
             $priorities = [];
         }
-
-        $analyticsModel = $recommendationDetails['model'] ?? null;
 
         $deficitDimensions = collect([
             [
@@ -110,8 +92,6 @@
             ->values();
 
         $primaryConcern = $deficitDimensions->first();
-        $decisionSupportVersion = $recommendationDetails['decision_support_version'] ?? null;
-
         $inventoryItems = $institution->ictInventory
             ->whereIn('component_type', ['hardware', 'software', 'network'])->values();
 
@@ -478,7 +458,7 @@
                             <h2 class="text-sm font-semibold text-gray-900">ICT Gap Analytics Report</h2>
                             <p class="mt-0.5 text-xs text-gray-500">
                                 Current scoring, analysis narrative, and policy recommendation.</p>
-                            <p class="mt-1 text-xs text-gray-500">Generated: {{ $analytics?->analysis_date?->format('M d, Y g:i A') ?? 'Not available' }}
+
                             </p>
                         </div>
                     </div>
@@ -486,7 +466,7 @@
                     <div class="flex flex-col items-stretch gap-1.5 sm:items-end">
                         <form method="POST"
                             action="{{ route('institutions.analytics.run', $institution) }}"
-                            data-infrastructure-analytics-form>
+                            data-infrastructure-analytics-form data-no-global-loader>
                             @csrf
                             <button type="submit"
                                 id="runInfrastructureAnalyticsButton"
@@ -568,9 +548,9 @@
                 @if ($analytics)
                     <div class="p-5">
                         {{-- LGU Decision Support --}}
-                        <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                        <div class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
                             {{-- Column 1: Planning Assessment --}}
-                            <article class="institution-planning-insight institution-report-content flex min-w-0 flex-col rounded-xl border border-gray-200 bg-white p-5">
+                            <article class="institution-planning-insight institution-report-content flex h-full min-w-0 flex-col rounded-xl border border-slate-200 bg-slate-50 p-5">
                                 <div class="mb-3 flex items-start justify-between gap-3">
                                     <div class="flex items-center gap-2">
                                         <span
@@ -587,7 +567,7 @@
                                         </div>
                                     </div>
 
-                                    @if ($primaryConcern)
+                                    @if ($primaryConcern && $analytics?->gap_score !== null)
                                         <span
                                             class="inline-flex shrink-0 items-center rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700">
                                             {{ number_format((float) $primaryConcern['score'], 1) }}%
@@ -595,7 +575,7 @@
                                     @endif
                                 </div>
 
-                                @if ($primaryConcern)
+                                @if ($primaryConcern && $analytics?->gap_score !== null)
                                     <div class="institution-primary-concern mb-3 rounded-lg border px-3 py-2">
                                         <p class="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                                             Primary Concern
@@ -611,7 +591,7 @@
                             </article>
 
                             {{-- Column 2: Recommended First Action --}}
-                            <article class="institution-planning-insight institution-report-content flex min-w-0 flex-col rounded-xl border border-slate-200 bg-slate-50 p-5">
+                            <article class="institution-planning-insight institution-report-content flex h-full min-w-0 flex-col rounded-xl border border-slate-200 bg-slate-50 p-5">
                                 <div class="mb-3 flex items-center gap-2">
                                     <span
                                         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-red-600 shadow-sm ring-1 ring-slate-200">
@@ -686,7 +666,7 @@
                                             };
                                         @endphp
 
-                                        <article class="institution-report-content min-w-0 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                                        <article class="institution-report-content min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                                             <div class="mb-3 flex items-start justify-between gap-3">
                                                 <span
                                                     class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white">
@@ -716,35 +696,46 @@
                             </div>
                         @endif
 
-                        <details class="institution-report-details mt-5 border-t border-gray-200 pt-4 text-xs text-gray-600">
-                            <summary class="w-fit cursor-pointer rounded font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">Report Details</summary>
-                            <dl class="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div>
-                                    <dt class="font-semibold text-gray-700">AI provider</dt>
-                                    <dd class="mt-1"><span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 {{ $providerClasses }}"><i class="fa-solid {{ $providerIcon }}" aria-hidden="true"></i>{{ $providerLabel }}</span></dd>
+                        <section aria-labelledby="institution-report-details-title"
+                            class="institution-report-details mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                            <div class="mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
+                                <i class="fa-regular fa-rectangle-list text-xs text-slate-500" aria-hidden="true"></i>
+                                <h3 id="institution-report-details-title" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Report Details</h3>
+                            </div>
+                            <dl class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-5">
+                                <div class="flex min-w-0 items-center gap-3">
+                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 ring-1 ring-slate-200">
+                                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <dt class="text-xs text-slate-500">Coverage</dt>
+                                        <dd class="font-medium text-slate-900">Hardware, Software &amp; Network</dd>
+                                    </div>
                                 </div>
-                                <div>
-                                    <dt class="font-semibold text-gray-700">AI model</dt>
-                                    <dd class="mt-1">{{ $analyticsModel ?: 'Not available' }}</dd>
+                                <div class="flex min-w-0 items-center gap-3 border-slate-200 sm:border-l sm:pl-5">
+                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 ring-1 ring-slate-200">
+                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <dt class="text-xs text-slate-500">Generated</dt>
+                                        <dd class="font-medium text-slate-900">{{ $analytics->analysis_date?->format('M d, Y \\a\\t g:i A') ?? 'Not available' }}</dd>
+                                    </div>
                                 </div>
-                                <div>
-                                    <dt class="font-semibold text-gray-700">Decision-support version</dt>
-                                    <dd class="mt-1">{{ $decisionSupportVersion ?: 'Not available' }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="font-semibold text-gray-700">Score source</dt>
-                                    <dd class="mt-1">{{ $scoreSourceLabel }}@if ($scoreSource) ({{ $scoreSource }})@endif</dd>
-                                </div>
-                                <div>
-                                    <dt class="font-semibold text-gray-700">Report scope</dt>
-                                    <dd class="mt-1">{{ data_get($recommendationDetails, 'calculation_scope.label') ?: 'Not recorded for this report' }}</dd>
-                                </div>
-                                <div>
-                                    <dt class="font-semibold text-gray-700">Generation date</dt>
-                                    <dd class="mt-1">{{ $analytics->analysis_date?->format('M d, Y g:i A') ?? 'Not available' }}</dd>
+                                <div class="flex min-w-0 items-center gap-3 border-slate-200 sm:border-l sm:pl-5">
+                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-amber-600 ring-1 ring-slate-200">
+                                        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <dt class="text-xs text-slate-500">Powered By</dt>
+                                        <dd class="mt-0.5">
+                                            <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                                                <i class="fa-solid fa-bolt text-[10px]" aria-hidden="true"></i>{{ $providerLabel }}
+                                            </span>
+                                        </dd>
+                                    </div>
                                 </div>
                             </dl>
-                        </details>
+                        </section>
                     </div>
                 @else
                     <div class="flex flex-col items-center justify-center px-5 py-14 text-center">
@@ -760,6 +751,80 @@
                     </div>
                 @endif
             </section>
+
+            @php
+                $audit = $institution->latestAudit;
+                $auditQuarter = 'Q' . now()->quarter . ' ' . now()->year;
+                $auditStatus = $audit?->validation_status;
+                $auditNeedsAttention = $institution->requires_audit
+                    || in_array($auditStatus, ['revision_required', 'flagged'], true);
+                $auditBarClass = $auditNeedsAttention
+                    ? 'bg-amber-50/70 border-amber-200'
+                    : 'bg-slate-50 border-slate-200';
+                $auditBadge = match ($auditStatus) {
+                    'pending' => 'PENDING VALIDATION',
+                    'validated' => 'VALIDATED',
+                    'approved' => 'APPROVED',
+                    'revision_required' => 'REVISION REQUIRED',
+                    'flagged' => 'FLAGGED',
+                    default => 'NOT SUBMITTED',
+                };
+                $auditTitle = match ($auditStatus) {
+                    'pending' => $auditQuarter . ' Audit Submitted (' . $audit->audit_date->format('M d, Y') . ')',
+                    'validated', 'approved' => $auditQuarter . ' Audit Verified (' . $audit->audit_date->format('M d, Y') . ')',
+                    'revision_required', 'flagged' => 'Action Needed on ' . $auditQuarter . ' Audit',
+                    default => $auditQuarter . ' Quarterly ICT Audit',
+                };
+                $auditSubtitle = match ($auditStatus) {
+                    'pending' => 'Submitted by ' . ($audit->auditor?->name ?? 'an institution user') . '. Awaiting System Administrator validation.',
+                    'validated', 'approved' => 'Inventory certified and ready for citywide LGU Gap Analysis and planning.',
+                    'revision_required', 'flagged' => \Illuminate\Support\Str::limit(trim((string) $audit->notes) ?: 'Please review the administrator feedback and update this audit.', 180),
+                    default => 'Review your recorded units and connectivity below, then submit for System Administrator validation.',
+                };
+                $auditAction = null;
+                $auditActionLabel = null;
+                if (auth()->user()->isEditor()) {
+                    if (in_array($auditStatus, ['pending', 'revision_required', 'flagged'], true)) {
+                        $auditAction = route('audits.edit', $audit);
+                        $auditActionLabel = in_array($auditStatus, ['revision_required', 'flagged'], true) ? 'Revise & Resubmit' : 'Update Submission';
+                    } elseif (! $audit) {
+                        $auditAction = route('audits.create', $institution);
+                        $auditActionLabel = 'Submit Quarterly Audit';
+                    }
+                } elseif (auth()->user()->isAdmin()) {
+                    if (in_array($auditStatus, ['pending', 'flagged', 'revision_required'], true)) {
+                        $auditAction = route('audits.edit', $audit);
+                        $auditActionLabel = 'Review & Validate';
+                    } elseif (! $audit) {
+                        $auditAction = route('audits.create', $institution);
+                        $auditActionLabel = 'Submit Quarterly Audit';
+                    }
+                }
+            @endphp
+            <div class="mb-5 flex flex-col gap-4 rounded-xl border px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between {{ $auditBarClass }}">
+                <div class="flex min-w-0 items-start gap-3">
+                    <i class="fa-solid fa-clipboard-check mt-1 text-lg {{ $auditNeedsAttention ? 'text-amber-700' : 'text-slate-600' }}" aria-hidden="true"></i>
+                    <div class="min-w-0">
+                        <div class="mb-1 flex flex-wrap items-center gap-2">
+                            <span class="rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide {{ $auditNeedsAttention ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700' }}">{{ $auditBadge }}</span>
+                            <h3 class="text-sm font-bold text-slate-900">{{ $auditTitle }}</h3>
+                        </div>
+                        <p class="text-xs leading-5 text-slate-600">{{ $auditSubtitle }}</p>
+                    </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-2 sm:justify-end">
+                    @if ($auditAction)
+                        <button type="button" data-open-quarterly-audit-modal
+                            data-audit-action="{{ $audit ? route('audits.update', $audit) : route('audits.store', $institution) }}"
+                            data-audit-mode="{{ $audit ? 'edit' : 'create' }}"
+                            onclick="document.getElementById('quarterlyAuditModal')?.showModal()"
+                            class="inline-flex items-center justify-center gap-2 rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-red-800">
+                            <i class="fa-solid {{ auth()->user()->isAdmin() && $audit ? 'fa-clipboard-check' : 'fa-paper-plane' }}" aria-hidden="true"></i>
+                            {{ $auditActionLabel }}
+                        </button>
+                    @endif
+                </div>
+            </div>
 
             <section id="institutionInventory" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div
@@ -802,6 +867,7 @@
                 <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 px-4 pt-3" role="tablist" aria-label="Institution inventory">
                     @foreach (['inventory' => 'ICT Inventory', 'connectivity' => 'Internet Connectivity'] as $tabKey => $tabLabel)
                         <a id="institution-tab-{{ $tabKey }}" data-institution-inventory-tab="{{ $tabKey }}"
+                           data-no-global-loader
                            href="{{ route('institutions.show', ['institution' => $institution->id, 'tab' => $tabKey]) }}#institutionInventory"
                            role="tab" aria-controls="institution-panel-{{ $tabKey }}" aria-selected="{{ $selectedPanel === $tabKey ? 'true' : 'false' }}"
                            tabindex="{{ $selectedPanel === $tabKey ? '0' : '-1' }}"
@@ -1036,52 +1102,76 @@
                 <div id="institution-panel-connectivity" role="tabpanel" aria-labelledby="institution-tab-connectivity" data-institution-inventory-panel="connectivity" @if (!$showConnectivity) hidden @endif>
                     @include('ict-inventory._connectivity-panel')
                 </div>
-            @if ($institution->auditRecords->isEmpty())
-                <div class="mt-5 flex flex-wrap items-center gap-3">
-                    <a href="{{ route('audits.create', $institution) }}"
-                       class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50">
-                        <i class="fa-solid fa-clipboard-check"></i>
-                        Submit Quarterly Audit
-                    </a>
-                    <p class="text-xs text-slate-400">No audit records submitted yet.</p>
-                </div>
-            @else
-                <div class="mt-5">
-                    <div class="flex items-center justify-between">
-                        <h3 class="text-sm font-semibold text-slate-900">Audit History</h3>
-                        <a href="{{ route('audits.create', $institution) }}"
-                           class="text-xs font-medium text-red-600 hover:text-red-700">
-                            + Submit Audit
-                        </a>
-                    </div>
-                    <div class="mt-3 space-y-2">
-                        @foreach ($institution->auditRecords->sortByDesc('audit_date') as $audit)
-                            <div class="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                                <div class="min-w-0">
-                                    <p class="text-xs font-medium text-slate-700">
-                                        {{ $audit->audit_date->format('M d, Y') }}
-                                        <span class="text-slate-400">by</span>
-                                        {{ $audit->auditor?->name ?? 'Unknown' }}
-                                    </p>
-                                    @if ($audit->notes)
-                                        <p class="mt-0.5 truncate text-[11px] text-slate-500">{{ $audit->notes }}</p>
-                                    @endif
-                                </div>
-                                <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold
-                                    {{ $audit->validation_status === 'approved' ? 'bg-emerald-100 text-emerald-700' :
-                                       ($audit->validation_status === 'validated' ? 'bg-blue-100 text-blue-700' :
-                                       ($audit->validation_status === 'flagged' ? 'bg-amber-100 text-amber-700' :
-                                       ($audit->validation_status === 'revision_required' ? 'bg-red-100 text-red-700' :
-                                       'bg-slate-200 text-slate-600'))) }}">
-                                    {{ ucfirst(str_replace('_', ' ', $audit->validation_status)) }}
-                                </span>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-            @endif
             </section>
         </div>
+
+        @php
+            $hasMeasuredConnectivity = $institution->has_internet_connection === true && (
+                ($institution->download_speed_mbps !== null && $institution->upload_speed_mbps !== null)
+                || $institution->internetConnections->contains(fn ($connection) => $connection->download_speed_mbps !== null && $connection->upload_speed_mbps !== null)
+            );
+            $auditModalCanOpen = $errors->hasAny(['audit_date', 'validation_status', 'notes']);
+        @endphp
+        <dialog id="quarterlyAuditModal" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border-0 p-0 shadow-2xl backdrop:bg-slate-950/50" aria-labelledby="quarterlyAuditModalTitle" data-open-on-load="{{ $auditModalCanOpen ? 'true' : 'false' }}">
+            <form id="quarterlyAuditForm" method="POST" action="{{ $audit && $auditAction ? route('audits.update', $audit) : route('audits.store', $institution) }}" class="overflow-hidden rounded-2xl bg-white">
+                @csrf
+                @if ($audit && $auditAction)
+                    @method('PUT')
+                @endif
+                <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-5">
+                    <div class="flex items-center gap-3">
+                        <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><i class="fa-solid fa-clipboard-check text-xl"></i></span>
+                        <div>
+                            <h2 id="quarterlyAuditModalTitle" class="text-lg font-bold text-slate-900">{{ auth()->user()->isAdmin() && $audit ? 'Review Quarterly ICT Audit' : 'Submit Quarterly ICT Audit' }}</h2>
+                            <p class="mt-0.5 text-sm text-slate-600">{{ $institution->name }} <span class="text-slate-400">•</span> {{ $auditQuarter }}</p>
+                        </div>
+                    </div>
+                    <button type="button" data-close-quarterly-audit-modal onclick="this.closest('dialog')?.close()" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="px-6 py-5">
+                    @if ($errors->hasAny(['audit_date', 'validation_status', 'notes']))
+                        <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">Please correct the highlighted audit details and submit again.</div>
+                    @endif
+                    <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+                        <p class="mb-2.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">Inventory Snapshot Being Certified</p>
+                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <div><p class="text-[11px] text-slate-500">Recorded Units</p><p class="text-lg font-bold text-slate-900">{{ number_format($recordedUnits ?? $inventoryTotal) }}</p></div>
+                            <div><p class="text-[11px] text-slate-500">Active</p><p class="text-lg font-bold text-emerald-700">{{ number_format($activeUnits ?? $inventoryActive) }}</p></div>
+                            <div><p class="text-[11px] text-slate-500">Defective</p><p class="text-lg font-bold text-amber-700">{{ number_format($defectiveUnits ?? $inventoryAttention) }}</p></div>
+                            <div><p class="text-[11px] text-slate-500">Connectivity</p><p class="text-sm font-bold {{ $hasMeasuredConnectivity ? 'text-emerald-700' : 'text-amber-700' }}">{{ $hasMeasuredConnectivity ? 'Recorded' : 'Incomplete' }}</p></div>
+                        </div>
+                    </div>
+                    <label for="quarterlyAuditDate" class="mb-1.5 block text-sm font-semibold text-slate-800">Audit Date</label>
+                    <input id="quarterlyAuditDate" type="date" name="audit_date" required max="{{ now()->toDateString() }}" value="{{ old('audit_date', $audit?->audit_date?->toDateString() ?? now()->toDateString()) }}" class="mb-4 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
+                    @error('audit_date')<p class="-mt-3 mb-3 text-xs text-red-700">{{ $message }}</p>@enderror
+                    <label class="mb-1.5 block text-sm font-semibold text-slate-800" for="quarterlyAuditStatus">Validation Status</label>
+                    @if (auth()->user()->isAdmin())
+                        <select id="quarterlyAuditStatus" name="validation_status" class="mb-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
+                            @foreach (['pending' => 'Pending', 'validated' => 'Validated', 'approved' => 'Approved', 'flagged' => 'Flagged', 'revision_required' => 'Revision Required'] as $statusValue => $statusLabel)
+                                <option value="{{ $statusValue }}" @selected(old('validation_status', $audit?->validation_status ?? 'pending') === $statusValue)>{{ $statusLabel }}</option>
+                            @endforeach
+                        </select>
+                        @error('validation_status')<p class="-mt-3 mb-3 text-xs text-red-700">{{ $message }}</p>@enderror
+                    @else
+                        <div class="mb-4 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-slate-700">
+                            <span><i class="fa-solid fa-lock mr-2 text-slate-500"></i>Pending System Administrator Review</span>
+                            <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">PENDING</span>
+                        </div>
+                        <input type="hidden" name="validation_status" value="pending">
+                    @endif
+                    <label for="quarterlyAuditNotes" class="mb-1.5 block text-sm font-semibold text-slate-800">Notes / Observations</label>
+                    <textarea id="quarterlyAuditNotes" name="notes" rows="3" maxlength="5000" placeholder="Record findings, defective unit remarks, or connectivity observations..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">{{ old('notes', $audit?->notes) }}</textarea>
+                    @error('notes')<p class="mt-1 text-xs text-red-700">{{ $message }}</p>@enderror
+                </div>
+                <div class="flex justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
+                    <button type="button" data-close-quarterly-audit-modal onclick="this.closest('dialog')?.close()" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Cancel</button>
+                    <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-800">
+                        <i class="fa-solid {{ auth()->user()->isAdmin() ? 'fa-floppy-disk' : 'fa-paper-plane' }}"></i>
+                        {{ auth()->user()->isAdmin() ? 'Save Audit Review' : 'Submit Quarterly Audit' }}
+                    </button>
+                </div>
+            </form>
+        </dialog>
 
         @include('institutions.show-modals')
     </div>
@@ -1091,6 +1181,47 @@
 @section('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+    const auditModal = document.getElementById('quarterlyAuditModal');
+    const auditForm = document.getElementById('quarterlyAuditForm');
+    const auditTitle = document.getElementById('quarterlyAuditModalTitle');
+    const openAuditModal = (button) => {
+        if (!auditModal || !auditForm) return;
+        const mode = button?.dataset.auditMode || 'create';
+        const action = button?.dataset.auditAction || @json($audit && $auditAction ? route('audits.update', $audit) : route('audits.store', $institution));
+        if (action) auditForm.action = action;
+        let auditMethod = auditForm.querySelector('input[name="_method"]');
+        if (mode === 'edit' && !auditMethod) {
+            auditMethod = document.createElement('input');
+            auditMethod.type = 'hidden';
+            auditMethod.name = '_method';
+            auditMethod.value = 'PUT';
+            auditForm.appendChild(auditMethod);
+        } else if (mode !== 'edit') {
+            auditMethod?.remove();
+        }
+        auditTitle.textContent = mode === 'edit' && @json(auth()->user()->isAdmin())
+            ? 'Review Quarterly ICT Audit'
+            : 'Submit Quarterly ICT Audit';
+        if (!auditModal.open) auditModal.showModal();
+    };
+    document.querySelectorAll('[data-open-quarterly-audit-modal]').forEach((button) => {
+        button.addEventListener('click', () => openAuditModal(button));
+    });
+    document.querySelectorAll('[data-close-quarterly-audit-modal]').forEach((button) => {
+        button.addEventListener('click', () => auditModal?.close());
+    });
+    auditModal?.addEventListener('click', (event) => {
+        if (event.target === auditModal) auditModal.close();
+    });
+    if (auditModal?.dataset.openOnLoad === 'true') {
+        openAuditModal({
+            dataset: {
+                auditMode: @json($audit ? 'edit' : 'create'),
+                auditAction: @json($audit ? route('audits.update', $audit) : route('audits.store', $institution)),
+            },
+        });
+    }
+
     const tabs = Array.from(document.querySelectorAll('[data-institution-inventory-tab]'));
     const panels = Array.from(document.querySelectorAll('[data-institution-inventory-panel]'));
     function selectInventoryPanel(tab) {

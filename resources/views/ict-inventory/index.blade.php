@@ -26,7 +26,7 @@
 @section('content')
     <div data-inventory-list class="flex min-h-0 flex-1 flex-col bg-gray-100">
 
-        <form id="inventoryListFilters" method="GET" action="{{ route('ict-inventory.index') }}" class="flex shrink-0 flex-wrap items-center gap-4 border-b border-gray-200 bg-gray-50/70 px-5 py-2">
+        <form id="inventoryListFilters" data-no-global-loader method="GET" action="{{ route('ict-inventory.index') }}" class="flex shrink-0 flex-wrap items-center gap-4 border-b border-gray-200 bg-gray-50/70 px-5 py-2">
             <div class="flex w-full flex-wrap items-center gap-4 sm:w-auto">
                 <label for="inventoryBarangayFilter" class="sr-only">Filter by Barangay</label>
                 <select id="inventoryBarangayFilter" name="barangay"
@@ -53,18 +53,20 @@
                 </select>
             </div>
             <div class="ml-auto flex shrink-0 items-center gap-4">
-                <button type="submit"
-                    class="inline-flex h-10 items-center gap-2 rounded-md border border-red-700 bg-transparent px-4 text-sm font-medium text-red-700 transition hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
-                    <i class="fa-solid fa-filter text-xs" aria-hidden="true"></i>
-                    Apply
-                </button>
-                <a data-inventory-reset href="{{ route('ict-inventory.index') }}"
+                <a data-inventory-reset data-no-global-loader href="{{ route('ict-inventory.index') }}"
                     class="inline-flex h-10 items-center gap-2 rounded-md border-0 bg-transparent px-4 text-sm font-medium text-gray-600 transition hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
                     <i class="fa-solid fa-rotate-left text-xs" aria-hidden="true"></i> Reset
                 </a>
             </div>
-            <p id="inventorySearchStatus" role="status" aria-live="polite" hidden class="text-sm text-gray-600"></p>
         </form>
+
+        <div class="shrink-0 px-5 py-3">
+            <div id="inventorySearchStatus" role="status" aria-live="polite" aria-atomic="true"
+                class="inline-flex max-w-full items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 shadow-sm">
+                <i data-inventory-status-icon class="fa-solid fa-boxes-stacked text-red-700" aria-hidden="true"></i>
+                <span data-inventory-status-label>{{ number_format($institutions->total()) }} {{ $institutions->total() === 1 ? 'institution' : 'institutions' }}</span>
+            </div>
+        </div>
 
         @include('ict-inventory._table-results')
     </div>

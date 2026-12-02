@@ -272,12 +272,14 @@ body:has(.map-dashboard) { height: 100dvh; overflow: hidden; }
 .analytics-dashboard .institution-priority-table > :first-child { max-height: none; overflow: visible; }
 .analytics-dashboard .analytics-table-scroll { overflow-y: visible; }
 
-/* Shared dark planning insight treatment on institution details. */
-.institution-planning-insight { background: #262b3b; border-color: #343b4f; color: white; }
-.institution-planning-insight h3, .institution-planning-insight p { color: #d9deea; }
-.institution-planning-insight h3 { color: white; }
-.institution-planning-insight .bg-white { background: #343b4f; color: #ffc460; box-shadow: none; --tw-ring-color: #485168; }
-.institution-planning-insight p.uppercase { color: #ffc460; }
+/* Light, readable planning and action cards on institution details. */
+.institution-planning-insight { background: #f8fafc; border-color: #e2e8f0; color: #1f2937; box-shadow: 0 1px 2px rgb(15 23 42 / 0.04); }
+.institution-planning-insight :is(h3, h4) { color: #111827; }
+.institution-planning-insight p { color: #374151; }
+.institution-planning-insight p.text-gray-500,
+.institution-planning-insight p.text-gray-600 { color: #4b5563; }
+.institution-planning-insight .bg-white { background: #ffffff; box-shadow: 0 1px 2px rgb(15 23 42 / 0.08); --tw-ring-color: #dbe3ea; }
+.institution-planning-insight p.uppercase { color: #64748b; }
 
 /* Readable, naturally scrolling analysis charts and institution list. */
 .analytics-dashboard .analytics-table-scroll { overscroll-behavior: auto; overflow-x: auto; overflow-y: auto; }
@@ -323,16 +325,11 @@ body:has(.map-dashboard) { height: 100dvh; overflow: hidden; }
     .analytics-dashboard [data-analysis-row-toggle] { min-width: 44px; }
 }
 
-.institution-planning-insight .institution-primary-concern { background: #343b4f; border-color: #485168; }
-.institution-planning-insight .institution-primary-concern p:last-child { color: #ffffff; }
-.institution-planning-insight .institution-primary-concern i { color: #ffc460; }
+.institution-planning-insight .institution-primary-concern { background: #ffffff; border-color: #d7e0e8; }
+.institution-planning-insight .institution-primary-concern p:last-child { color: #1f2937; }
+.institution-planning-insight .institution-primary-concern i { color: #b4232f; }
 .institution-report-content, .institution-report-details dd { min-width: 0; overflow-wrap: anywhere; }
-.institution-planning-insight h4 { color: white; }
-.institution-original-assessment summary { color: #ffc460; }
-.institution-original-assessment summary:focus-visible { outline: 2px solid #ffc460; outline-offset: 3px; border-radius: 2px; }
-.institution-original-assessment .institution-details-expanded-label,
-.institution-original-assessment[open] > summary .institution-details-collapsed-label { display: none; }
-.institution-original-assessment[open] > summary .institution-details-expanded-label { display: inline; }
+.institution-planning-insight [aria-label="Assessment limitations"] { background: #fff8e7; border-color: #f0d99c; }
 .institution-details-page .institution-inventory-table :is(th, td) { padding-block: 0.75rem; }
 .institution-inventory-table :is(a, button):focus-visible { outline: 2px solid var(--dashboard-maroon); outline-offset: 3px; }
 @media (max-width: 767px) {

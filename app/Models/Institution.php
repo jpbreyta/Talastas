@@ -139,6 +139,11 @@ class Institution extends Model
         return $this->hasMany(AuditRecord::class, 'institution_id');
     }
 
+    public function latestAudit(): HasOne
+    {
+        return $this->hasOne(AuditRecord::class, 'institution_id')->latestOfMany('audit_date');
+    }
+
     public function assignedUsers(): BelongsToMany
     {
         return $this->belongsToMany(User::class)

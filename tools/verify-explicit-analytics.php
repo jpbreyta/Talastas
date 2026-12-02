@@ -19,25 +19,29 @@ $container->instance('validator', new Illuminate\Validation\Factory(new Illumina
 $checks=0;
 function checkExplicit($ok,$label) { global $checks; if (!$ok) throw new RuntimeException($label); $checks++; }
 $base = ['total_applicable_inventory_count'=>100,'active_applicable_inventory_count'=>80,
-    'retired_applicable_inventory_count'=>20,'defective_active_applicable_inventory_count'=>10,
+    'retired_applicable_inventory_count'=>20,
     'defective_applicable_inventory_count'=>15,'functional_applicable_inventory_count'=>60,
     'has_internet_connection'=>true,'reported_internet_connection_count'=>1,
     'internet_connections'=>[['connection_number'=>1,'plan_classification'=>'identifiable','advertised_download_mbps'=>100,'download_speed_mbps'=>60,'upload_speed_mbps'=>60]]];
+$activeOnly = $calculator->calculate(['inventory' => [[
+    'total_count'=>100,'active_count'=>80,'retired_count'=>null,'functional_count'=>null,
+    'defective_count'=>null,'functional_count_recorded'=>false,
+]]]);
+checkExplicit($activeOnly['inventory_inputs']['rows'][0]['functional_count'] === 80,'Active-only Functional derivation');
 $r=$calculator->calculate($base);
-foreach (['infrastructure_deficit_score'=>12.5,'connectivity_divide_score'=>40.0,'technological_obsolescence_score'=>20.0,'gap_score'=>24.17] as $key=>$expected) checkExplicit($r[$key] === $expected,$key);
+foreach (['infrastructure_deficit_score'=>15.0,'connectivity_divide_score'=>40.0,'technological_obsolescence_score'=>20.0,'gap_score'=>25.0] as $key=>$expected) checkExplicit($r[$key] === $expected,$key);
 foreach ([0,null] as $value) {
- $r=$calculator->calculate(array_replace($base,['defective_active_applicable_inventory_count'=>$value]));
+ $r=$calculator->calculate(array_replace($base,['defective_applicable_inventory_count'=>$value]));
  checkExplicit($r['infrastructure_deficit_score'] === ($value === null ? null : 0.0),'Zero versus unknown');
 }
-foreach ([81,-1,1.5] as $value) checkExplicit($calculator->calculate(array_replace($base,['defective_active_applicable_inventory_count'=>$value]))['infrastructure_deficit_score'] === null,'Invalid explicit numerator');
-checkExplicit($calculator->calculate(array_replace($base,['defective_applicable_inventory_count'=>9]))['infrastructure_deficit_score'] === null,'General Defective cap');
+foreach ([101,-1,1.5] as $value) checkExplicit($calculator->calculate(array_replace($base,['defective_applicable_inventory_count'=>$value]))['infrastructure_deficit_score'] === null,'Invalid explicit numerator');
 checkExplicit($calculator->calculate(array_replace($base,['total_applicable_inventory_count'=>5]))['infrastructure_deficit_score'] === null,'Total cap');
-$r=$calculator->calculate(array_replace($base,['active_applicable_inventory_count'=>0,'defective_active_applicable_inventory_count'=>0]));
-checkExplicit($r['unavailable_reasons']['infrastructure_deficit_score'] === 'Active count must be greater than zero.','Zero Active');
+$r=$calculator->calculate(array_replace($base,['total_applicable_inventory_count'=>0,'defective_applicable_inventory_count'=>0]));
+checkExplicit($r['unavailable_reasons']['infrastructure_deficit_score'] === 'Total count must be greater than zero.','Zero Total');
 $r=$calculator->calculate(array_replace($base,['total_applicable_inventory_count'=>0,'retired_applicable_inventory_count'=>0]));
 checkExplicit($r['technological_obsolescence_score'] === null && $r['connectivity_divide_score'] === 40.0,'Zero Total partial');
 $r=$calculator->calculate(array_replace($base,['functional_applicable_inventory_count'=>-1]));
-checkExplicit($r['gap_score'] === 24.17 && $r['invalid_inputs'] !== [],'Functional warning preserves all required indicators');
+checkExplicit($r['gap_score'] === 25.0 && $r['invalid_inputs'] !== [],'Functional warning preserves all required indicators');
 $two=$base;$two['reported_internet_connection_count']=2;$two['internet_connections'][]=['connection_number'=>2,'plan_classification'=>'identifiable','advertised_download_mbps'=>50,'download_speed_mbps'=>50,'upload_speed_mbps'=>50];
 checkExplicit($calculator->calculate($two)['connectivity_divide_score'] === 20.0,'Equal connection weighting');
 $two['internet_connections'][1]['download_speed_mbps']=null;

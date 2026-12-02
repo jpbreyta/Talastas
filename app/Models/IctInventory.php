@@ -59,7 +59,6 @@ class IctInventory extends Model
         'retired_count',
         'functional_count',
         'defective_count',
-        'defective_active_count',
         'functional_count_recorded',
         'quantity',
         'condition',
@@ -82,18 +81,22 @@ class IctInventory extends Model
         'functional_count' => 'integer',
         'functional_count_recorded' => 'boolean',
         'defective_count' => 'integer',
-        'defective_active_count' => 'integer',
         'quantity' => 'integer',
         'acquisition_year' => 'integer',
         'specifications' => 'array',
         'needs_maintenance' => 'boolean',
     ];
 
-    /** Only explicitly encoded survey counts are presented as Functional. */
-    public function getFunctionalCountAttribute($value): ?int
+    /** Explicit Functional counts are preferred; Active is the fallback only when it is the sole availability input. */
+    public function getFunctionalCountAttribute(mixed $value): ?int
     {
-        return ($this->attributes['functional_count_recorded'] ?? false)
-            && $value !== null ? (int) $value : null;
+        return \App\Services\InventoryCounts::functionalValue([
+            'active_count' => $this->attributes['active_count'] ?? null,
+            'retired_count' => $this->attributes['retired_count'] ?? null,
+            'defective_count' => $this->attributes['defective_count'] ?? null,
+            'functional_count' => $value,
+            'functional_count_recorded' => (bool) ($this->attributes['functional_count_recorded'] ?? false),
+        ]);
     }
 
     public function getAvailabilityStatusAttribute(): string

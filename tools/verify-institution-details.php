@@ -29,7 +29,7 @@ function detailCheck(bool $condition, string $message): void
 $narrative = "Original finding. Preserve every detail, including 0.0%.\nSecond original paragraph <unaltered>.";
 $scores = ['gap_score' => null, 'infrastructure_deficit_score' => 0, 'connectivity_divide_score' => null,
     'technological_obsolescence_score' => 0, 'inventory_inputs' => ['rows' => [
-        ['label' => 'Fixture <equipment>', 'active_count' => 10, 'defective_active_count' => 0,
+        ['label' => 'Fixture <equipment>', 'active_count' => 10,
             'defective_count' => 0, 'retired_count' => 0],
     ]], 'unavailable_reasons' => ['connectivity_divide_score' => 'Fixture measured upload is not recorded.'],
     'invalid_inputs' => []];
@@ -91,7 +91,7 @@ $institution->setRelation('auditRecords', collect());
 $institution->setRelation('internetConnections', collect());
 $zero = new IctInventory(['component_type' => 'hardware', 'asset_name' => 'Fixture inventory', 'asset_id' => 1,
     'total_count' => 0, 'active_count' => 0, 'retired_count' => 0, 'functional_count' => 0,
-    'functional_count_recorded' => true, 'defective_count' => 0, 'defective_active_count' => 0]);
+    'functional_count_recorded' => true, 'defective_count' => 0]);
 $zero->setRelation('component', null);
 $zero->asset_id = 1;
 $institution->setRelation('ictInventory', collect([$zero]));

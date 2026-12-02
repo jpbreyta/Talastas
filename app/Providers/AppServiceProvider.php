@@ -12,6 +12,7 @@ use App\Observers\InstitutionAnalyticsObserver;
 use App\Observers\InstitutionObserver;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\View;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,6 +23,15 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        View::composer('layouts.sidebar', function ($view): void {
+            $user = auth()->user();
+            $pendingAuditsCount = $user?->isAdmin()
+                ? AuditRecord::query()->where('validation_status', AuditRecord::STATUS_PENDING)->count()
+                : 0;
+
+            $view->with('pendingAuditsCount', $pendingAuditsCount);
+        });
+
         foreach ([Institution::class, IctInventory::class, AuditRecord::class, \App\Models\User::class] as $modelClass) {
             foreach (['created', 'updated', 'deleted'] as $action) {
                 $modelClass::$action(function ($model) use ($action): void {

@@ -34,16 +34,6 @@ export function installInstitutionList() {
     const search = document.getElementById('institutionSearch');
     const clearSearch = document.querySelector('[data-institution-clear-search]');
     let appliedUrl = new URL(window.location.href);
-    const applyButton = form.querySelector('[data-institution-apply]');
-    const overlay = page.querySelector('[data-institution-loading]');
-    function setLoading(loading) {
-        applyButton.disabled = loading;
-        applyButton.setAttribute('aria-busy', String(loading));
-        applyButton.querySelector('[data-apply-spinner]').hidden = !loading;
-        applyButton.querySelector('[data-apply-icon]').hidden = loading;
-        applyButton.querySelector('[data-apply-label]').textContent = loading ? 'Applying…' : 'Apply';
-        overlay.hidden = !loading;
-    }
     const status = page.querySelector('[data-institution-list-status]');
     const searchStatus = page.querySelector('[data-institution-search-status]');
     const statusLabel = status.querySelector('[data-institution-status-label]');
@@ -58,7 +48,7 @@ export function installInstitutionList() {
             : failed ? 'fa-solid fa-circle-exclamation text-amber-600' : 'fa-solid fa-building-columns text-red-700';
         const count = Number(total || 0);
         statusLabel.textContent = state === 'loading' ? 'Updating results...'
-            : failed ? 'Unable to update. Select Apply to retry.'
+            : failed ? 'Unable to update. Change a filter or try again.'
             : `${count.toLocaleString()} ${count === 1 ? 'institution' : 'institutions'}`;
     }
     let controller, sequence = 0, timer;
@@ -70,22 +60,16 @@ export function installInstitutionList() {
         form.elements.sector.value = url.searchParams.get('sector') || '';
         form.elements.sort.value = url.searchParams.get('sort') || 'barangay_asc';
     };
-    const cancel = () => { controller?.abort(); sequence++; };
-    function syncPending() {
-        const pending = ['barangay', 'sector', 'sort'].some(key => {
-            const fallback = key === 'sort' ? 'barangay_asc' : '';
-            return form.elements[key].value !== (appliedUrl.searchParams.get(key) || fallback);
-        });
-        applyButton.classList.toggle('bg-red-50', pending);
-        applyButton.title = pending ? 'Apply pending filter changes' : 'Apply filters';
-    }
-
+    const cancel = () => {
+        controller?.abort();
+        sequence++;
+        const root = results();
+        root?.removeAttribute('aria-busy');
+        root?.removeAttribute('inert');
+        root?.classList.remove('opacity-60', 'pointer-events-none');
+    };
     function searchUrl() {
-        const url = new URL(appliedUrl);
-        url.searchParams.delete('page');
-        url.searchParams.delete('search');
-        if (search.value.trim()) url.searchParams.set('search', search.value.trim());
-        return url;
+        return listUrl(form, appliedUrl);
     }
 
     async function refresh(url, history = 'push') {
@@ -99,7 +83,6 @@ export function installInstitutionList() {
         const active = old.contains(document.activeElement) ? document.activeElement : null;
         const focusHref = active?.closest('a')?.getAttribute('href');
         old.querySelector('[data-institution-clear-selection]')?.click();
-        setLoading(true);
         old.setAttribute('aria-busy', 'true');
         old.classList.add('opacity-60', 'pointer-events-none');
         old.setAttribute('inert', '');
@@ -125,7 +108,6 @@ export function installInstitutionList() {
                 window.history[history === 'push' ? 'pushState' : 'replaceState'](null, '', url.href);
             }
             if (history === 'none') syncControls(url);
-            syncPending();
             setStatus('ready', replacement.dataset.total);
             if (active && (document.activeElement === document.body || old.contains(document.activeElement))) {
                 const link = focusHref && [...replacement.querySelectorAll('a')].find(link => link.getAttribute('href') === focusHref);
@@ -139,7 +121,6 @@ export function installInstitutionList() {
             return false;
         } finally {
             if (requestId === sequence) {
-                setLoading(false);
                 results().removeAttribute('aria-busy');
                 results().removeAttribute('inert');
                 results().classList.remove('opacity-60', 'pointer-events-none');
@@ -151,7 +132,6 @@ export function installInstitutionList() {
         clearTimeout(timer);
         // Invalidate immediately, including during the debounce interval.
         cancel();
-        setLoading(false);
         // Prevent deletion from stale results, including during the debounce interval.
         results().querySelector('[data-institution-clear-selection]')?.click();
         results().setAttribute('inert', '');
@@ -162,11 +142,10 @@ export function installInstitutionList() {
     });
     form.addEventListener('submit', (event) => {
         event.preventDefault();
-        if (applyButton.disabled) return;
         void refresh(listUrl(form, window.location.href));
     });
     form.addEventListener('change', (event) => {
-        if (event.target.matches('select')) syncPending();
+        if (event.target.matches('select')) void refresh(listUrl(form, window.location.href));
     });
     clearSearch?.addEventListener('click', () => {
         search.value = '';
@@ -190,5 +169,4 @@ export function installInstitutionList() {
     });
     // Expose the same refresh for a later deletion step without changing deletes.
     window.TalastasInstitutions = { refresh: () => refresh(new URL(appliedUrl), 'replace') };
-    syncPending();
 }

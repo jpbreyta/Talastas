@@ -1,4 +1,4 @@
-        <main data-inventory-results class="flex min-h-0 flex-1 flex-col">
+        <main data-inventory-results data-total="{{ $institutions->total() }}" data-page="{{ $institutions->currentPage() }}" class="flex min-h-0 flex-1 flex-col">
 
             @if ($institutions->count() > 0)
                 <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-2 pt-4">

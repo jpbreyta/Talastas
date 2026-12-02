@@ -67,7 +67,7 @@ class PortalIctInventoryController extends Controller
                 ->selectRaw('CASE WHEN COUNT(*) > 0 AND COUNT(active_count) = COUNT(*) AND MIN(active_count) >= 0 THEN SUM(active_count) ELSE NULL END AS active_assets_count')
                 ->selectRaw('CASE WHEN COUNT(*) > 0 AND COUNT(retired_count) = COUNT(*) AND MIN(retired_count) >= 0 THEN SUM(retired_count) ELSE NULL END AS retired_assets_count')
                 ->selectRaw('CASE WHEN COUNT(*) > 0 AND COUNT(defective_count) = COUNT(*) AND MIN(defective_count) >= 0 THEN SUM(defective_count) ELSE NULL END AS attention_assets_count')
-                ->selectRaw('CASE WHEN COUNT(*) > 0 AND COUNT(CASE WHEN functional_count_recorded = true AND functional_count IS NOT NULL THEN 1 END) = COUNT(*) THEN SUM(functional_count) ELSE NULL END AS functional_assets_count')
+                ->selectRaw('CASE WHEN COUNT(*) > 0 AND COUNT(CASE WHEN (functional_count_recorded = true AND functional_count IS NOT NULL) OR (active_count IS NOT NULL AND retired_count IS NULL AND defective_count IS NULL) THEN 1 END) = COUNT(*) THEN SUM(CASE WHEN functional_count_recorded = true AND functional_count IS NOT NULL THEN functional_count WHEN active_count IS NOT NULL AND retired_count IS NULL AND defective_count IS NULL THEN active_count ELSE 0 END) ELSE NULL END AS functional_assets_count')
                 ->groupBy('institution_id')
                 ->get()
                 ->keyBy('institution_id');
@@ -144,7 +144,6 @@ class PortalIctInventoryController extends Controller
                 'functional_count',
                 'functional_count_recorded',
                 'defective_count',
-                'defective_active_count',
             ])
             ->latest('asset_id')
             ->get();

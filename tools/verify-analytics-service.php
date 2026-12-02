@@ -25,7 +25,7 @@ Illuminate\Support\Facades\Http::swap($http);
 
 if ($job->request([]) !== null) throw new RuntimeException('Technical failure must permit deterministic fallback');
 $payload=['total_applicable_inventory_count'=>100,'active_applicable_inventory_count'=>80,
-    'retired_applicable_inventory_count'=>20,'defective_active_applicable_inventory_count'=>10,
+    'retired_applicable_inventory_count'=>20,
     'defective_applicable_inventory_count'=>15,'functional_applicable_inventory_count'=>60,
     'has_internet_connection'=>false,'reported_internet_connection_count'=>0,'internet_connections'=>[]];
 $valid=array_merge((new App\Services\IctGapBaselineCalculator)->calculate($payload),['institution_id'=>1,

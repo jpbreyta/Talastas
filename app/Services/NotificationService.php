@@ -14,32 +14,42 @@ class NotificationService
         string $institutionName,
         int|string|null $institutionId = null,
         int|string|null $auditId = null,
+        string $status = 'pending',
         ?string $actionUrl = null,
     ): void {
+        $normalizedStatus = Str::lower(trim($status));
         $submitter->notify(new TalastasNotification(
             category: 'audit.submitted',
-            title: 'Audit submission received',
-            message: "Your quarterly ICT audit for {$institutionName} was submitted and is awaiting validation.",
+            title: $normalizedStatus === 'pending' ? 'Audit submission received' : 'Audit record created',
+            message: $normalizedStatus === 'pending'
+                ? "Your quarterly ICT audit for {$institutionName} was submitted and is awaiting validation."
+                : "Your quarterly ICT audit for {$institutionName} was recorded as ".Str::headline($normalizedStatus).'.',
             actionUrl: $actionUrl,
             metadata: array_filter([
                 'institution_id' => $institutionId,
                 'audit_id' => $auditId,
-                'status' => 'pending',
+                'status' => $normalizedStatus,
             ], fn ($value) => $value !== null),
         ));
+
+        $adminActionUrl = $auditId !== null
+            ? route('audits.index', ['review_audit' => $auditId], false)
+            : $actionUrl;
 
         $this->administrators()
             ->reject(fn (User $user): bool => $user->is($submitter))
             ->each(fn (User $admin) => $admin->notify(
                 new TalastasNotification(
-                    category: 'audit.review_required',
-                    title: 'ICT audit requires validation',
-                    message: "A quarterly ICT audit for {$institutionName} is ready for review.",
-                    actionUrl: $actionUrl,
+                    category: $normalizedStatus === 'pending' ? 'audit.review_required' : 'audit.submitted',
+                    title: $normalizedStatus === 'pending' ? 'ICT audit requires validation' : 'ICT audit record created',
+                    message: $normalizedStatus === 'pending'
+                        ? "A quarterly ICT audit for {$institutionName} is ready for review."
+                        : "A quarterly ICT audit for {$institutionName} was recorded as ".Str::headline($normalizedStatus).'.',
+                    actionUrl: $adminActionUrl,
                     metadata: array_filter([
                         'institution_id' => $institutionId,
                         'audit_id' => $auditId,
-                        'status' => 'pending',
+                        'status' => $normalizedStatus,
                     ], fn ($value) => $value !== null),
                 )
             ));

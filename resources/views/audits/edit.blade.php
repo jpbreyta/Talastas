@@ -19,6 +19,13 @@
                     <p class="mt-0.5 text-xs text-gray-500">{{ $audit->institution->type }} &middot; {{ $audit->institution->barangay?->name ?? 'No Barangay' }}</p>
                 </div>
 
+                @if (auth()->user()->isAdmin())
+                    <form id="deleteAuditRecordForm" method="POST" action="{{ route('audits.destroy', $audit) }}" onsubmit="return confirm('Delete this audit record?')">
+                        @csrf
+                        @method('DELETE')
+                    </form>
+                @endif
+
                 <form method="POST" action="{{ route('audits.update', $audit) }}" class="p-6 space-y-5">
                     @csrf
                     @method('PUT')
@@ -34,11 +41,9 @@
                         <label for="validation_status" class="block text-sm font-medium text-gray-700">Validation Status</label>
                         <select name="validation_status" id="validation_status"
                             class="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
-                            <option value="pending" @selected(old('validation_status', $audit->validation_status) === 'pending')>Pending</option>
-                            <option value="validated" @selected(old('validation_status', $audit->validation_status) === 'validated')>Validated</option>
-                            <option value="approved" @selected(old('validation_status', $audit->validation_status) === 'approved')>Approved</option>
-                            <option value="flagged" @selected(old('validation_status', $audit->validation_status) === 'flagged')>Flagged</option>
-                            <option value="revision_required" @selected(old('validation_status', $audit->validation_status) === 'revision_required')>Revision Required</option>
+                            @foreach ($statusOptions as $statusOption)
+                                <option value="{{ $statusOption }}" @selected(old('validation_status', $audit->validation_status) === $statusOption)>{{ ucfirst(str_replace('_', ' ', $statusOption)) }}</option>
+                            @endforeach
                         </select>
                         @error('validation_status')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@endif
                     </div>
@@ -52,11 +57,12 @@
                     </div>
 
                     <div class="flex items-center justify-between gap-3 pt-4 border-t border-gray-200">
-                        <button type="button" onclick="if(confirm('Delete this audit record?')){window.location='{{ route('audits.destroy', $audit) }}'}"
-                            class="inline-flex items-center gap-2 rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">
-                            <i class="fa-solid fa-trash"></i>
-                            Delete
-                        </button>
+                        @if (auth()->user()->isAdmin())
+                            <button type="submit" form="deleteAuditRecordForm" class="inline-flex items-center gap-2 rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">
+                                <i class="fa-solid fa-trash"></i>
+                                Delete
+                            </button>
+                        @endif
                         <div class="flex items-center gap-3">
                             <a href="{{ route('institutions.show', $audit->institution) }}" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</a>
                             <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">

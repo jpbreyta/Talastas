@@ -162,7 +162,7 @@
                             <div class="absolute right-0 top-full z-30 mt-2 w-72 max-w-[80vw] rounded-lg border border-gray-200 bg-white p-4 text-xs leading-5 text-gray-700 shadow-lg">
                                 <p class="mb-2 font-semibold text-gray-900">Inventory input guide</p>
                                 <p>Enter 0 for a confirmed zero. Leave an entire row blank when unrecorded. Only Total is required on a recorded row. Blank availability counts stay unrecorded; 0 means confirmed zero.</p>
-                                <p class="mt-2">For newly encoded data, Active means deployed/in-service and may include defective units. Defective within Active counts defective units in that population. General Defective and Functional remain separate. Each recorded subset cannot exceed Total; Defective within Active cannot exceed Active or recorded general Defective. Templates are optional. Removing a saved item requires confirmation. Unknown subtotals display —.</p>
+                                <p class="mt-2">Active means deployed/in-service. General Defective counts defective items. When Active is the only availability count entered, Functional is automatically set to the same value. Each recorded count cannot exceed Total. Templates are optional. Removing a saved item requires confirmation. Unknown subtotals display —.</p>
                                 @foreach ($tabOrder as $helpTab)
                                     <p class="mt-2"><strong>{{ $tabLabels[$helpTab] }}:</strong> {{ $helpTab === 'connectivity' ? 'Record each Internet connection separately.' : $sections[$helpTab]['meta']['description'] }}</p>
                                 @endforeach
@@ -237,7 +237,7 @@
                                                 <th class="w-20 px-2 py-3 text-center text-xs font-semibold uppercase tracking-wide text-gray-600">Retired</th>
                                                 <th class="w-20 px-2 py-3 text-center text-xs font-semibold uppercase tracking-wide text-gray-600">Functional</th>
                                                 <th class="w-20 px-2 py-3 text-center text-xs font-semibold uppercase tracking-wide text-gray-600">Defective</th>
-                                                <th class="w-28 px-2 py-3 text-center text-xs font-semibold uppercase tracking-wide text-gray-600">Defective within Active</th>
+                                                
                                                 <th class="w-16 px-2 py-3 text-center text-xs font-semibold uppercase tracking-wide">Actions</th>
                                             </tr>
                                         </thead>
@@ -255,7 +255,7 @@
                                                 @if ($subsection !== $previousSubsection)
                                                     <tr class="bg-gray-50 font-semibold text-gray-700" data-subtotal-group="{{ $subsection }}">
                                                         <th scope="row" class="px-3 py-3 text-left">{{ $subsection }} (subtotal)</th>
-                                                        @foreach (['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'] as $subtotalField)
+                                                        @foreach (['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'] as $subtotalField)
                                                             <td class="px-2 py-3 text-center" data-subtotal-field="{{ $subtotalField }}">—</td>
                                                         @endforeach
                                                         <td></td>
@@ -309,10 +309,10 @@
                                                         @endif
                                                     </td>
 
-                                                    <td colspan="6" class="py-3 align-top">
+                                                    <td colspan="5" class="py-3 align-top">
                                                         @php($quantityErrorId = 'inventory-quantity-error-' . $tab . '-' . $index)
-                                                        <div class="grid grid-cols-6">
-                                                            @foreach (['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'] as $field)
+                                                        <div class="grid grid-cols-5">
+                                                            @foreach (['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'] as $field)
                                                                 <div class="min-w-0 px-2">
                                                                     @include('ict-inventory._count-input', [
                                                                         'field' => $field,
@@ -424,13 +424,13 @@
                     </label>
                 </td>
 
-                <td colspan="6" class="py-3 align-top">
-                    <div class="grid grid-cols-6">
-                        @foreach (['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'] as $field)
+                <td colspan="5" class="py-3 align-top">
+                    <div class="grid grid-cols-5">
+                        @foreach (['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'] as $field)
                             <div class="min-w-0 px-2">
                                 <input type="number" value="" min="0" max="1000000" step="1"
                                     data-field="{{ $field }}" data-count="{{ $field }}"
-                                    aria-label="{{ $field === 'defective_active_count' ? 'Defective within Active' : ucwords(str_replace('_', ' ', $field)) }}"
+                                    aria-label="{{ ucwords(str_replace('_', ' ', $field)) }}"
                                     class="form-input w-full text-center">
                             </div>
                         @endforeach
@@ -595,8 +595,8 @@ document.addEventListener('DOMContentLoaded', () => {
         updateEmptyState(tab);
     }
 
-    function validateTab(tab, subsection = null, validate = true, affectedRow = null) {
-        const countFields = ['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'];
+    function validateTab(tab, subsection = null, validate = true, affectedRow = null, changedField = null) {
+        const countFields = ['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'];
         const tbody = document.querySelector(`[data-inventory-rows="${tab}"]`);
         const normalizeName = value => value.trim().replace(/\s+/g, ' ').toLowerCase();
         tbody?.querySelectorAll('[data-subtotal-group]').forEach(group => {
@@ -612,8 +612,26 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
         const rowValues = row => Object.fromEntries(countFields.map(field => [field, row.querySelector(`[data-count="${field}"]`)?.value ?? '']));
+        function syncDerivedFunctional(row, changedField = null) {
+            const active = row.querySelector('[data-count="active_count"]');
+            const retired = row.querySelector('[data-count="retired_count"]');
+            const defective = row.querySelector('[data-count="defective_count"]');
+            const functional = row.querySelector('[data-count="functional_count"]');
+            if (!active || !retired || !defective || !functional) return;
+            const onlyActive = active.value !== '' && retired.value === '' && defective.value === '';
+            if (changedField === 'functional_count' && functional.value !== active.value) row.dataset.functionalAuto = 'false';
+            if (row.dataset.functionalAuto === 'true' && !onlyActive) {
+                functional.value = '';
+                row.dataset.functionalAuto = 'false';
+            }
+            if (onlyActive && (functional.value === '' || row.dataset.functionalAuto === 'true')) {
+                functional.value = active.value;
+                row.dataset.functionalAuto = 'true';
+            }
+        }
         const rowsToCheck = affectedRow ? [affectedRow] : rowsFor(tab).filter(row => subsection === null || row.dataset.subsection === subsection);
         rowsToCheck.forEach(row => {
+            syncDerivedFunctional(row, changedField);
             const status = row.querySelector('[data-availability-status]');
             if (status) {
                 const label = window.InventoryCounts.status(rowValues(row));
@@ -659,7 +677,7 @@ document.addEventListener('DOMContentLoaded', () => {
             heading.scope = 'row'; heading.className = 'px-3 py-3 text-left';
             heading.textContent = `${name} (subtotal)`;
             group.appendChild(heading);
-            ['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'].forEach(field => {
+            ['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'].forEach(field => {
                 const cell = document.createElement('td');
                 cell.dataset.subtotalField = field; cell.className = 'px-2 py-3 text-center';
                 group.appendChild(cell);
@@ -701,12 +719,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 existing.querySelector('[data-count="total_count"]')?.focus();
             }
         });
+        const initialActive = row.querySelector('[data-count="active_count"]')?.value ?? '';
+        const initialRetired = row.querySelector('[data-count="retired_count"]')?.value ?? '';
+        const initialDefective = row.querySelector('[data-count="defective_count"]')?.value ?? '';
+        const initialFunctional = row.querySelector('[data-count="functional_count"]')?.value ?? '';
+        if (initialActive !== '' && initialRetired === '' && initialDefective === '' && initialFunctional === initialActive) row.dataset.functionalAuto = 'true';
         row.querySelectorAll('[data-count], [data-field="asset_name"]').forEach((input) => {
             input.addEventListener(
                 'input',
-                () => validateTab(tab, row.dataset.subsection, true, row)
+                () => validateTab(tab, row.dataset.subsection, true, row, input.dataset.count)
             );
-            input.addEventListener('change', () => validateTab(tab, row.dataset.subsection, true, row));
+            input.addEventListener('change', () => validateTab(tab, row.dataset.subsection, true, row, input.dataset.count));
         });
 
         row.querySelector('[data-remove-row]')
@@ -866,7 +889,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
             rowErrors.forEach((errors, row) => {
-                const values = Object.fromEntries(['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'].map(field => [field, row.querySelector(`[data-count="${field}"]`)?.value ?? '']));
+                const values = Object.fromEntries(['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'].map(field => [field, row.querySelector(`[data-count="${field}"]`)?.value ?? '']));
                 window.InventoryFeedback.showRowErrors(row, values, errors);
                 firstErrorInput ||= row.querySelector('[aria-invalid="true"]:not([type="hidden"])') || row.querySelector('[data-count="total_count"]');
             });

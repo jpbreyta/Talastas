@@ -13,7 +13,7 @@
     @if ($activityTab === 'changes')
         <nav class="mb-4 flex flex-wrap gap-1" aria-label="Audit record type">
             @foreach (['changes' => 'Data Changes', 'security' => 'Security Events'] as $view => $label)
-                <a href="{{ route('admin.users.logs', ['tab' => 'changes', 'view' => $view, 'search' => request('search')]) }}" @if ($securityView === ($view === 'security')) aria-current="page" @endif
+                <a href="{{ route('admin.users.logs', ['tab' => 'changes', 'view' => $view, 'search' => request('search')]) }}" data-no-global-loader @if ($securityView === ($view === 'security')) aria-current="page" @endif
                     class="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm font-medium {{ $securityView === ($view === 'security') ? 'border-red-900 bg-red-50 text-red-900' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50' }}">{{ $label }}</a>
             @endforeach
         </nav>

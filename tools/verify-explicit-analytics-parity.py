@@ -10,15 +10,17 @@ from schemas import InstitutionData
 from main import analyze_endpoint
 
 base = dict(id=1,total_applicable_inventory_count=100,active_applicable_inventory_count=80,
-            retired_applicable_inventory_count=20,defective_active_applicable_inventory_count=10,
+            retired_applicable_inventory_count=20,
             defective_applicable_inventory_count=15,functional_applicable_inventory_count=60,
             has_internet_connection=True,reported_internet_connection_count=1,
             internet_connections=[dict(connection_number=1,plan_classification='identifiable',
                                        advertised_download_mbps=100,download_speed_mbps=60,upload_speed_mbps=60)])
 cases = [base]
+cases.append(dict(base, inventory=[dict(total_count=100, active_count=80, retired_count=None,
+                                      functional_count=None, defective_count=None,
+                                      functional_count_recorded=False)]))
 for field, values in {
  'active_applicable_inventory_count':[0,None,-1,1.5,'bad'],
- 'defective_active_applicable_inventory_count':[0,None,-1,81,101,1.5,'bad'],
  'total_applicable_inventory_count':[0,None,-1,5,'bad'],
  'retired_applicable_inventory_count':[0,None,-1,101],
  'functional_applicable_inventory_count':[None,-1,101,'bad'],
@@ -46,14 +48,14 @@ for plan, explicit in [('2000',None),('PHP 2000',None),('100 Mbps',None),('50-10
     cases.append(c)
 for value in [None,0,-1,'bad',1000001]:
     cases.append(dict(base,internet_connections=[dict(base['internet_connections'][0],download_speed_mbps=value)]))
-cases.append(dict(base,inventory=[dict(total_count=100,active_count=80,retired_count=20,defective_active_count=10,defective_count=15,functional_count=-1),
-                                dict(total_count=0,active_count=0,retired_count=None,defective_active_count=None)]))
+cases.append(dict(base,inventory=[dict(total_count=100,active_count=80,retired_count=20,defective_count=15,functional_count=-1),
+                                dict(total_count=0,active_count=0,retired_count=None,defective_count=None)]))
 for plan in ['100 Mbps', '2000', 'PHP 2000', '50-100 Mbps', '1 Gbps', '500 kbps', '100 MBps', 'Upload 100 Mbps', '100 Mbps or 200 Mbps']:
     cases.append(dict(base,internet_connections=[dict(connection_number=1,plan=plan,download_speed_mbps=60,upload_speed_mbps=60)]))
 for reported in ['bad', -1, 256, 1.5]:
     cases.append(dict(base,reported_internet_connection_count=reported))
 cases.append(dict(base,inventory=[dict(total_count=100,active_count=80,retired_count=20,
-                                     defective_active_count=10,defective_count=15,
+                                     defective_count=15,
                                      functional_count=999,functional_count_recorded=False)]))
 for status, reported in [(False, 2), (False, None), (True, 2)]:
     legacy = dict(base,has_internet_connection=status,reported_internet_connection_count=reported,
@@ -100,10 +102,10 @@ async def request_json(payload):
 
 async def verify_asgi():
     status, result = await request_json(base)
-    assert status == 200 and result['gap_score'] == 24.17
+    assert status == 200 and result['gap_score'] == 25.0
     status, result = await request_json(dict(base, functional_applicable_inventory_count=-1))
-    assert status == 200 and result['gap_score'] == 24.17 and result['invalid_inputs']
-    status, result = await request_json(dict(base, defective_active_applicable_inventory_count=None))
+    assert status == 200 and result['gap_score'] == 25.0 and result['invalid_inputs']
+    status, result = await request_json(dict(base, defective_applicable_inventory_count=None))
     assert status == 200 and result['gap_score'] is None and result['connectivity_divide_score'] == 40
     status, result = await request_json({'id': 0})
     assert status == 422

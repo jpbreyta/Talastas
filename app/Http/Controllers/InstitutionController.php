@@ -114,14 +114,27 @@ class InstitutionController extends Controller
             },
             'institutionAnalytics',
             'auditor',
+            'internetConnections',
+            'latestAudit.auditor',
             'auditRecords' => function ($query): void {
                 $query->latest('audit_date');
             },
         ]);
 
+        $recordedUnits = \App\Services\InventoryCounts::sum($institution->ictInventory, 'total_count');
+        $activeUnits = \App\Services\InventoryCounts::sum($institution->ictInventory, 'active_count');
+        $defectiveUnits = \App\Services\InventoryCounts::sum($institution->ictInventory, 'defective_count');
+        $connectivityStatus = match ($institution->has_internet_connection) {
+            true => $institution->q10_number_of_connections === null
+                ? 'Service reported; connection count not recorded'
+                : number_format($institution->q10_number_of_connections).' connection(s) reported',
+            false => 'No Internet service reported',
+            default => 'Internet service status not recorded',
+        };
+
         return view(
             'institutions.show',
-            compact('institution')
+            compact('institution', 'recordedUnits', 'activeUnits', 'defectiveUnits', 'connectivityStatus')
         );
     }
 

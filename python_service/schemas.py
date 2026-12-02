@@ -27,7 +27,6 @@ class InstitutionData(BaseModel):
     retired_applicable_inventory_count: Any = None
     functional_applicable_inventory_count: Any = None
     defective_applicable_inventory_count: Any = None
-    defective_active_applicable_inventory_count: Any = None
 
     @field_validator('inventory_invalid_inputs', mode='before')
     @classmethod

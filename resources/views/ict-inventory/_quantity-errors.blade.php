@@ -1,7 +1,7 @@
 @php
     $quantityMessages = [];
     $exceededFields = [];
-    foreach (['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'] as $quantityField) {
+    foreach (['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'] as $quantityField) {
         $quantityKey = ($errorPrefix ?? '') . $quantityField;
         foreach ($errors->get($quantityKey) as $quantityMessage) {
             if (preg_match('/^([A-Z][a-z]+) units cannot exceed Total units\.$/', $quantityMessage, $quantityMatch)) {

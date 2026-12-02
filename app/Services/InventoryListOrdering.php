@@ -16,8 +16,12 @@ class InventoryListOrdering
         $validTotal = 'total_count IS NOT NULL AND total_count >= 0';
         $terms = ["CASE WHEN {$validTotal} THEN 1 ELSE 0 END"];
         foreach (InventoryCounts::AVAILABILITY_FIELDS as $field) {
-            $recorded = $field === 'functional_count' ? ' AND functional_count_recorded = true' : '';
-            $terms[] = "CASE WHEN {$validTotal} AND {$field} IS NOT NULL AND {$field} >= 0 AND {$field} <= total_count{$recorded} THEN 1 ELSE 0 END";
+            if ($field === 'functional_count') {
+                $validFunctional = '((functional_count_recorded = true AND functional_count IS NOT NULL AND functional_count >= 0 AND functional_count <= total_count) OR (active_count IS NOT NULL AND active_count >= 0 AND active_count <= total_count AND retired_count IS NULL AND defective_count IS NULL))';
+                $terms[] = "CASE WHEN {$validTotal} AND {$validFunctional} THEN 1 ELSE 0 END";
+                continue;
+            }
+            $terms[] = "CASE WHEN {$validTotal} AND {$field} IS NOT NULL AND {$field} >= 0 AND {$field} <= total_count THEN 1 ELSE 0 END";
         }
         // A coverage percentage, never an assessment score. Every row stays in the denominator.
         $coverage = 'COALESCE(100.0 * SUM('.implode(' + ', $terms).') / NULLIF('.(1 + count(InventoryCounts::AVAILABILITY_FIELDS)).' * COUNT(*), 0), 0)';

@@ -6,6 +6,13 @@
         ['route' => 'analytics', 'active' => request()->routeIs('analytics'), 'label' => 'Analysis', 'icon' => 'fa-chart-line'],
     ];
     if (auth()->user()->isAdmin()) {
+        array_splice($navigation, 3, 0, [[
+            'route' => 'audits.index',
+            'active' => request()->routeIs('audits.*'),
+            'label' => 'Audits',
+            'icon' => 'fa-clipboard-check',
+            'count' => $pendingAuditsCount ?? 0,
+        ]]);
         $navigation[] = ['route' => 'admin.users.index', 'active' => request()->routeIs('admin.users.*'), 'label' => 'Users', 'icon' => 'fa-users-gear'];
     }
 @endphp
@@ -32,6 +39,9 @@
                 class="talastas-sidebar-link">
                 <i class="fa-solid {{ $item['icon'] }} w-5 shrink-0 text-center" aria-hidden="true"></i>
                 <span>{{ $item['label'] }}</span>
+                @if (($item['count'] ?? 0) > 0)
+                    <span class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white" aria-label="{{ $item['count'] }} pending audits">{{ $item['count'] }}</span>
+                @endif
             </a>
         @endforeach
         </div>

@@ -555,7 +555,7 @@ NON-NEGOTIABLE RULES
 
 BASELINE DEFINITIONS
 - Infrastructure Deficit:
-  Explicitly recorded Defective within Active / Active Applicable Units x 100. Active means deployed/in-service and may include defective units. General Defective and Functional are separate responses. Never infer missing Defective within Active.
+  General Defective / Total Applicable Inventory Units x 100. Both inputs must be recorded and valid. Never infer missing Total or General Defective values. When Active is the only availability count entered, Functional is derived from Active.
 - Connectivity Divide:
   For each connection, calculate download and upload shortfall as
   max(identified acquired Mbps - measured Mbps, 0) / identified acquired Mbps x 100,
@@ -828,10 +828,10 @@ PROMPT;
 
         if (is_numeric($scores['infrastructure_deficit'] ?? null)) {
             $parts[] =
-                number_format((int) ($inventory['defective_active'] ?? 0))
-                . ' defective active applicable ICT unit(s) are recorded out of '
-                . number_format((int) ($inventory['active'] ?? 0))
-                . ' active unit(s).';
+                number_format((int) ($inventory['defective'] ?? 0))
+                . ' defective applicable ICT unit(s) are recorded out of '
+                . number_format((int) ($inventory['total'] ?? 0))
+                . ' total unit(s).';
         }
 
         if (($connectivity['has_internet_connection'] ?? null) === false) {

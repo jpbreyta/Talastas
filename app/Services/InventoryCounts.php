@@ -6,17 +6,40 @@ use Illuminate\Support\Collection;
 
 class InventoryCounts
 {
-    public const AVAILABILITY_FIELDS = ['active_count', 'retired_count', 'functional_count', 'defective_count', 'defective_active_count'];
+    public const AVAILABILITY_FIELDS = ['active_count', 'retired_count', 'functional_count', 'defective_count'];
 
     public static function quantity(mixed $value): ?int
     {
         return (is_int($value) && $value >= 0) || (is_string($value) && preg_match('/^[0-9]+$/D', $value) && (float) $value <= PHP_INT_MAX) ? (int) $value : null;
     }
 
+    public static function isActiveOnly(array $counts): bool
+    {
+        return self::quantity($counts['active_count'] ?? null) !== null
+            && self::quantity($counts['retired_count'] ?? null) === null
+            && self::quantity($counts['defective_count'] ?? null) === null
+            && ($counts['functional_count_recorded'] ?? false) !== true;
+    }
+
+    public static function functionalValue(array $counts): ?int
+    {
+        $functional = self::quantity($counts['functional_count'] ?? null);
+        if (array_key_exists('functional_count_recorded', $counts)) {
+            return ($counts['functional_count_recorded'] ?? false) === true
+                ? $functional
+                : (self::isActiveOnly($counts) ? self::quantity($counts['active_count'] ?? null) : null);
+        }
+        return $functional ?? (self::isActiveOnly($counts) ? self::quantity($counts['active_count'] ?? null) : null);
+    }
+
     public static function status(array $counts): string
     {
+        $effective = $counts;
+        if (self::isActiveOnly($counts)) {
+            $effective['functional_count'] = self::quantity($counts['active_count'] ?? null);
+        }
         $recorded = collect(self::AVAILABILITY_FIELDS)
-            ->filter(fn ($field) => self::quantity($counts[$field] ?? null) !== null)->count();
+            ->filter(fn ($field) => self::quantity($effective[$field] ?? null) !== null)->count();
 
         $totalRecorded = self::quantity($counts['total_count'] ?? null) !== null;
 
@@ -47,19 +70,7 @@ class InventoryCounts
         foreach (self::AVAILABILITY_FIELDS as $field) {
             $value = self::quantity($counts[$field] ?? null);
             if ($total !== null && $value !== null && $value > $total) {
-                $errors[$field] = ($field === 'defective_active_count' ? 'Defective within Active' : ucfirst(str_replace('_count', '', $field))).' units cannot exceed Total units.';
-            }
-        }
-        $withinActive = self::quantity($counts['defective_active_count'] ?? null);
-        foreach (['active_count', 'defective_count', 'total_count'] as $populationField) {
-            if ($withinActive !== null && isset($counts[$populationField]) && $counts[$populationField] !== '' && self::quantity($counts[$populationField]) === null) {
-                $errors['defective_active_count'] = 'Recorded population counts must be valid to validate Defective within Active.';
-            }
-        }
-        foreach (['active_count' => 'Active', 'defective_count' => 'general Defective'] as $field => $label) {
-            $population = self::quantity($counts[$field] ?? null);
-            if ($withinActive !== null && $population !== null && $withinActive > $population) {
-                $errors['defective_active_count'] = 'Defective within Active cannot exceed '.$label.'.';
+                $errors[$field] = ucfirst(str_replace('_count', '', $field)).' units cannot exceed Total units.';
             }
         }
         return $errors;

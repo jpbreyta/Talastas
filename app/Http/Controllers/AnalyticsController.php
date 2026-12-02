@@ -16,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -528,6 +529,7 @@ class AnalyticsController extends Controller
                     'Institution',
                     'Barangay',
                     'Type',
+                    'Latest Audit Status',
                     'Overall ICT Gap (%)',
                     'Assessment Status',
                     'Infrastructure Deficit (%)',
@@ -551,6 +553,7 @@ class AnalyticsController extends Controller
                         $analytic->institution?->name,
                         $analytic->institution?->barangay?->name,
                         $analytic->institution?->type,
+                        $analytic->institution?->latestAudit?->validation_status,
                         $analytic->gap_score,
                         $analytic->risk_level,
                         $analytic->infrastructure_deficit_score,
@@ -592,10 +595,10 @@ class AnalyticsController extends Controller
         $this->applyIndexFilters($query, $request);
         $records = $query->orderByDesc('gap_score')->get();
         $prescription = app(AnalyticsPrescription::class)->build($records);
-        $summary = $this->summaryData();
+        $summary = $this->summaryData($request);
         $generatedAt = now()->timezone('Asia/Manila');
         $preparedBy = $request->user()->name;
-        $filters = $request->only(['q', 'barangay', 'type', 'risk', 'date_from', 'date_to']);
+        $filters = $request->only(['q', 'barangay', 'type', 'risk', 'audit_status', 'date_from', 'date_to']);
         $options = new Options(['isRemoteEnabled' => false, 'isPhpEnabled' => false, 'defaultFont' => 'DejaVu Sans', 'chroot' => public_path()]);
         $pdf = new Dompdf($options);
         $pdf->loadHtml(view('reports.lgu-analytics', compact('records', 'prescription', 'summary', 'generatedAt', 'preparedBy', 'filters'))->render());
@@ -665,6 +668,7 @@ class AnalyticsController extends Controller
             ->with([
                 'institution:id,name,type,barangay_id,is_active',
                 'institution.barangay:id,name',
+                'institution.latestAudit',
             ])
             ->whereHas('institution', function (Builder $query): void {
                 $query
@@ -682,6 +686,7 @@ class AnalyticsController extends Controller
             'barangay' => 'nullable|integer|min:1',
             'type' => 'nullable|string|max:50',
             'risk' => 'nullable|string|max:50',
+            'audit_status' => ['nullable', Rule::in(['all', 'approved'])],
             'sort' => 'nullable|string|max:50',
             'order' => 'nullable|string|max:10',
             'date_from' => 'nullable|date_format:Y-m-d',
@@ -721,6 +726,12 @@ class AnalyticsController extends Controller
 
         if (in_array($status, ['assessed', 'insufficient_data'], true)) {
             $query->where('risk_level', $status);
+        }
+
+        if ($request->query('audit_status') === 'approved') {
+            $query->whereHas('institution.latestAudit', fn (Builder $auditQuery) =>
+                $auditQuery->where('validation_status', 'approved')
+            );
         }
     }
 

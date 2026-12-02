@@ -59,12 +59,13 @@ Route::middleware(['auth:web', 'auth.session', 'account.secure', 'terms.accepted
         ->whereNumber('audit')
         ->name('audits.update');
 
-    Route::delete('/audits/{audit}', [AuditController::class, 'destroy'])
-        ->whereNumber('audit')
-        ->name('audits.destroy');
 });
 
 Route::middleware(['auth:web', 'auth.session', 'account.secure', 'terms.accepted', 'rbac:admin'])->group(function (): void {
+    Route::delete('/audits/{audit}', [AuditController::class, 'destroy'])
+        ->whereNumber('audit')
+        ->name('audits.destroy');
+
     Route::get('/admin/users/logs', [UserActivityController::class, 'index'])->name('admin.users.logs');
 
     Route::get('/admin/users', [UserManagementController::class, 'index'])
@@ -202,6 +203,7 @@ Route::middleware(['auth:web', 'auth.session', 'account.secure', 'terms.accepted
         ->name('ict-inventory.show');
 
     Route::get('/audits', [AuditController::class, 'index'])
+        ->middleware('rbac:admin')
         ->name('audits.index');
 
     Route::get(

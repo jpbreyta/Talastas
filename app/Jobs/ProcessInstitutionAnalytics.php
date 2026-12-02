@@ -225,7 +225,7 @@ class ProcessInstitutionAnalytics implements ShouldQueue
                 'calculation_scope' => app(\App\Services\InventoryCalculationScope::class)->describe($this->includeSoftware ?? true),
                 'methodology' => [
                     'infrastructure_deficit' =>
-                        'Explicitly recorded Defective within Active / Active applicable units x 100. Active means deployed/in-service, including defective units; unknown values are not inferred.',
+                        'General Defective / Total applicable inventory units x 100. Both inputs must be recorded and valid across included rows; unknown values are not inferred.',
                     'connectivity_divide' =>
                         'Treat the numeric acquired speed recorded in Plan as Mbps. For each connection, calculate download and upload shortfall as max(acquired Mbps - measured Mbps, 0) / acquired Mbps x 100, then average the two. Connectivity Divide is the mean of connection scores only when every reported connection has an acquired speed and both measured speeds; explicit no Internet service = 100%.',
                     'technological_obsolescence_proxy' =>
@@ -355,10 +355,6 @@ class ProcessInstitutionAnalytics implements ShouldQueue
             if (is_numeric($row['defective_count'] ?? null) && (int) $row['defective_count'] > 0) {
                 $parts[] = $label.' has '.number_format((int) $row['defective_count']).' recorded generally defective unit(s).';
             }
-            if (is_numeric($row['defective_active_count'] ?? null) && (int) $row['defective_active_count'] > 0 && is_numeric($row['active_count'] ?? null)) {
-                $parts[] = $label.' has '.number_format((int) $row['defective_active_count'])
-                    .' units recorded defective within '.number_format((int) $row['active_count']).' active unit(s).';
-            }
             if (is_numeric($row['retired_count'] ?? null) && (int) $row['retired_count'] > 0) {
                 $parts[] = $label.' has '.number_format((int) $row['retired_count']).' recorded retired unit(s).';
             }
@@ -367,12 +363,12 @@ class ProcessInstitutionAnalytics implements ShouldQueue
         $metrics = [
             [
                 'score' => 'infrastructure_deficit_score',
-                'numerator' => 'defective_active_count',
-                'denominator' => 'active_count',
+                'numerator' => 'defective_count',
+                'denominator' => 'total_count',
                 'label' => 'Infrastructure Deficit',
-                'numerator_label' => 'defective-within-active applicable units',
-                'denominator_label' => 'active applicable units',
-                'required_inputs' => ['active_count', 'defective_active_count'],
+                'numerator_label' => 'generally defective applicable units',
+                'denominator_label' => 'total applicable units',
+                'required_inputs' => ['total_count', 'defective_count'],
             ],
             [
                 'score' => 'technological_obsolescence_score',
@@ -410,7 +406,7 @@ class ProcessInstitutionAnalytics implements ShouldQueue
                     $missingField = collect($metric['required_inputs'])->first(fn ($field) => ! is_numeric($missingRow[$field] ?? null));
                     $missingLabel = match ($missingField) {
                         'active_count' => 'Active count',
-                        'defective_active_count' => 'Defective within Active count',
+                        'defective_count' => 'Defective count',
                         'total_count' => 'Total count',
                         'retired_count' => 'Retired count',
                         default => 'Required inventory count',
@@ -463,8 +459,7 @@ class ProcessInstitutionAnalytics implements ShouldQueue
                 'inventory',
                 'inventory_coverage',
                 'missing_expected_inventory',
-                'defective_active_applicable_inventory_count',
-            ])
+                            ])
             ->all();
         if (($servicePayload['inventory_invalid_inputs'] ?? []) === []) {
             unset($servicePayload['inventory_invalid_inputs']);
@@ -575,7 +570,7 @@ class ProcessInstitutionAnalytics implements ShouldQueue
                 $rules['inventory_inputs.'.$field] = $rule;
             }
             $rules['inventory_inputs.rows'] = 'required|array';
-            $rules['inventory_inputs.rows.*'] = 'array:label,total_count,active_count,retired_count,functional_count,defective_count,defective_active_count';
+            $rules['inventory_inputs.rows.*'] = 'array:label,total_count,active_count,retired_count,functional_count,defective_count';
             $rules['inventory_inputs.rows.*.label'] = 'present|nullable|string';
             foreach (['total_count', ...\App\Services\InventoryCounts::AVAILABILITY_FIELDS] as $field) {
                 $rules['inventory_inputs.rows.*.'.$field] = 'present|nullable|integer|min:0';
@@ -687,7 +682,6 @@ class ProcessInstitutionAnalytics implements ShouldQueue
                 \App\Services\InventoryCounts::sum($applicable, 'retired_count'),
             'defective_applicable_inventory_count' =>
                 \App\Services\InventoryCounts::sum($applicable, 'defective_count'),
-            'defective_active_applicable_inventory_count' => \App\Services\InventoryCounts::sum($applicable, 'defective_active_count'),
             // No catalog-wide applicability is established by the current schema.
             'inventory_coverage' => 'saved_applicable_rows',
             'missing_expected_inventory' => [],
@@ -710,7 +704,6 @@ class ProcessInstitutionAnalytics implements ShouldQueue
                         'retired_count' => $item->retired_count,
                         'functional_count' => $item->functional_count,
                         'defective_count' => $item->defective_count,
-                        'defective_active_count' => $item->defective_active_count,
                         'functional_count_recorded' => $item->functional_count_recorded,
                     ];
                 })
@@ -748,9 +741,7 @@ class ProcessInstitutionAnalytics implements ShouldQueue
                     $payload['retired_applicable_inventory_count'],
                 'functional' => $components->isNotEmpty() && $components->every(fn (array $item): bool => isset($item['functional_count']))
                     ? (int) $components->sum('functional_count') : null,
-                'defective_active' => $payload['defective_active_applicable_inventory_count'],
-                'defective' =>
-                    $payload['defective_applicable_inventory_count'],
+                'defective' => $payload['defective_applicable_inventory_count'],
             ],
             'connectivity' => [
                 'has_internet_connection' =>

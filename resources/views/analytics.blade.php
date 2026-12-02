@@ -3,6 +3,15 @@
 @section('page-title', 'ICT Gap Analysis')
 @section('page-icon', 'fa-chart-line')
 
+@section('page-tools')
+    @if(auth()->user()->isAdmin() || auth()->user()->isViewer())
+        <a data-no-global-loader href="{{ route('analytics.report') }}" class="inline-flex items-center gap-2 rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-red-800">
+            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+            <span>LGU PDF Report</span>
+        </a>
+    @endif
+@endsection
+
 @section('page-status')
     <span class="analysis-status {{ is_numeric($averageGapScore) ? 'is-complete' : '' }}">
         <span aria-hidden="true"></span>
@@ -55,38 +64,13 @@
             || request()->filled('barangay')
             || request()->filled('type')
             || request()->filled('risk')
+            || request('audit_status') === 'approved'
             || request()->filled('date_from')
             || request()->filled('date_to');
     @endphp
 
     <div class="analytics-dashboard min-h-full pb-6">
         <div class="dashboard-content">
-
-            <form method="GET" action="{{ route('analytics') }}" data-analytics-selection class="reporting-selection dashboard-card">
-                <div class="reporting-heading"><h2>Reporting Period and Selection</h2><div class="reporting-exports">@if(auth()->user()->isAdmin() || auth()->user()->isViewer())
-<a data-no-global-loader href="{{ route('analytics.report', request()->except('page')) }}" class="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white"><i class="fa-solid fa-file-pdf"></i> LGU PDF Report</a>
-<a data-no-global-loader href="{{ route('analytics.csv', request()->except('page')) }}"
-                        class="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700">
-                        <i class="fa-solid fa-file-csv"></i>
-                        Export CSV
-                    </a>
-@endif</div></div>
-                <div class="reporting-fields">
-                    <label class="text-xs text-gray-600">From<input type="date" name="date_from" value="{{ old('date_from', request('date_from')) }}" aria-describedby="analyticsDateRangeError analyticsDateFromError" class="mt-1 block rounded-lg border border-gray-300 p-2 text-sm"></label>
-                    <label class="text-xs text-gray-600">Through<input type="date" name="date_to" value="{{ old('date_to', request('date_to')) }}" aria-describedby="analyticsDateRangeError analyticsDateToError" class="mt-1 block rounded-lg border border-gray-300 p-2 text-sm"></label>
-                        <label class="text-xs text-gray-600">Barangay<select aria-label="Filter by barangay" name="barangay" class="mt-1 block rounded-lg border border-gray-300 p-2 text-sm"><option value="">All barangays</option>@foreach($barangays as $barangay)<option value="{{ $barangay->id }}" @selected((string)request('barangay') === (string)$barangay->id)>{{ $barangay->name }}</option>@endforeach</select></label>
-                        <label class="text-xs text-gray-600">Institution Type<select aria-label="Filter by institution type" name="type" class="mt-1 block rounded-lg border border-gray-300 p-2 text-sm"><option value="">All types</option>@foreach(['School', 'Barangay Hall'] as $type)<option @selected(request('type') === $type)>{{ $type }}</option>@endforeach</select></label>
-                        @foreach(['q', 'risk', 'sort', 'order'] as $filter)<input type="hidden" name="{{ $filter }}" value="{{ request($filter) }}">@endforeach
-                    <button class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white">Apply Selection</button>
-                    <a href="{{ route('analytics') }}" class="px-2 py-2 text-sm text-gray-600">Reset</a>
-                </div>
-                <p id="analyticsDateRangeError" data-analytics-date-error hidden class="mt-2 text-sm text-red-700" role="alert">From date must be on or before Through date.</p>
-                <p id="analyticsDateFromError" class="mt-2 text-sm text-red-700" role="alert">@error('date_from'){{ $message }}@enderror</p>
-                <p id="analyticsDateToError" class="mt-2 text-sm text-red-700" role="alert">@error('date_to'){{ $message }}@enderror</p>
-                @if (collect(request()->only('date_from', 'date_to', 'barangay', 'type', 'q', 'risk'))->contains(fn ($value) => filled($value)))
-                    <p class="mt-2 text-xs text-gray-600">Reporting selection applied. Metrics, charts, recommendations, priority rows, and exports use this selection.</p>
-                @endif
-            </form>
 
             {{-- Finalized city-wide calculation metrics --}}
             <div class="dashboard-summary-grid mb-4">
@@ -129,44 +113,56 @@
             </div>
 
             {{-- 2 + 3. CAUSE AND LOCATION --}}
-            <section class="planning-banner" aria-label="Overall assessment and priority actions">
-                <div class="planning-banner-icon" aria-hidden="true"><i class="fa-solid fa-lightbulb"></i></div>
-                <div class="planning-banner-body">
-                    <h2>AI Prescription &amp; Planning Priorities</h2>
-                    <h3 class="mt-3 text-sm font-semibold text-white">Assessment Overview</h3>
-                    <p class="mt-1 text-sm font-semibold">Assessment Completeness: {{ $prescription['complete_count'] }} of {{ $prescription['record_count'] }} selected analytics records</p>
-                    <p class="mt-1 text-sm">Mean Overall ICT Gap: {{ $prescription['average_gap'] === null ? 'Not calculated' : number_format($prescription['average_gap'], 1).'%' }}.
-                        @if ($selectedConcern = collect($prescription['dimensions'])->first())
-                            Main driver: {{ $selectedConcern['label'] }} ({{ number_format($selectedConcern['score'], 1) }}%).
-                        @endif
-                    </p>
-                    @if ($prescription['complete_count'] < $prescription['record_count'])
-                        <p class="mt-1 text-xs">Records without an Overall ICT Gap score are excluded from its mean; they are not zero-gap assessments.</p>
-                    @elseif ($prescription['record_count'] === 0)
-                        <p class="mt-1 text-xs">No analytics records match this selection.</p>
-                    @endif
-                    <h3 class="mt-3 text-sm font-semibold text-white">Key Planning Recommendation</h3>
-                    <p class="mt-2 text-sm">{{ $prescription['next_step'] }}</p>
-                    @if(count($prescription['actions']))
-                        <h3 class="mt-3 text-sm font-semibold text-white">Top Recommended Actions</h3>
-                        <ol class="planning-preview text-sm" style="list-style-type: decimal;">
-                            @foreach(collect($prescription['actions'])->take(3) as $action)
-                                <li>{{ Str::limit($action['action'], 160) }}<small>{{ $action['institution'] }} &middot; {{ $action['source'] }} &middot; {{ str_replace('_', ' ', $action['urgency']) }}</small></li>
-                            @endforeach
-                        </ol>
-                    @else
-                        <p class="mt-2 text-xs">No stored priority actions are available for this selection. Complete and validate the records, then run institution analytics.</p>
-                    @endif
-                    <details class="analysis-planning-details mt-3 text-xs">
-                        <summary class="cursor-pointer font-semibold">Assessment context</summary>
-                        <p class="mt-2">{{ $prescription['summary'] }}</p>
-                        <p class="mt-2">Overall assessment uses the selected calculated results. Priority actions come from stored institution recommendations, ordered by overall ICT gap; source labels identify AI recommendations and fallback guidance.</p>
-                        @foreach (collect($prescription['actions'])->take(3) as $action)
-                            @if (Str::length($action['action']) > 160)
-                                <p class="mt-2"><strong>{{ $action['institution'] }}</strong>: {{ $action['action'] }}</p>
-                            @endif
+            <section class="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-5" aria-label="Overall assessment and priority actions">
+                <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex min-w-0 items-center gap-3">
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700" aria-hidden="true"><i class="fa-solid fa-lightbulb text-lg"></i></span>
+                        <h2 class="text-lg font-bold text-slate-900">AI Prescription &amp; Planning Priorities</h2>
+                    </div>
+                    <span class="inline-flex w-fit items-center rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">
+                        {{ $prescription['complete_count'] }} of {{ $prescription['record_count'] }} Complete Records
+                        <span class="mx-2 text-slate-300">•</span>
+                        Mean Gap: {{ $prescription['average_gap'] === null ? 'Not calculated' : number_format($prescription['average_gap'], 1).'%' }}
+                    </span>
+                </div>
+
+                <div class="mb-4 rounded-lg border border-slate-200 bg-white p-4">
+                    <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Key Planning Recommendation</p>
+                    <p class="mt-2 text-sm leading-6 text-slate-700">{{ $prescription['next_step'] }}</p>
+                </div>
+
+                @if (count($prescription['actions']))
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        @foreach (collect($prescription['actions'])->take(3) as $index => $action)
+                            @php
+                                $urgency = strtolower((string) ($action['urgency'] ?? 'for review'));
+                                $urgencyLabel = strtoupper(str_replace('_', ' ', $urgency));
+                                $urgencyClass = match ($urgency) {
+                                    'immediate' => 'border-red-200 bg-red-50 text-red-800',
+                                    'short_term' => 'border-amber-200 bg-amber-50 text-amber-800',
+                                    'medium_term' => 'border-blue-200 bg-blue-50 text-blue-800',
+                                    default => 'border-slate-200 bg-slate-100 text-slate-700',
+                                };
+                                $sourceLabel = ($action['source'] ?? '') === 'AI recommendation' ? 'AI recommendation' : 'Fallback guidance';
+                            @endphp
+                            <article class="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-4">
+                                <div class="mb-3 flex items-center justify-between gap-3">
+                                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-700 text-sm font-bold text-white">{{ $index + 1 }}</span>
+                                    <span class="rounded-full border px-2.5 py-1 text-[10px] font-bold tracking-wide {{ $urgencyClass }}">{{ $urgencyLabel }}</span>
+                                </div>
+                                <h3 class="text-sm font-bold leading-5 text-slate-900">{{ $action['action'] }}</h3>
+                                <p class="mt-2 text-xs text-slate-600">{{ $action['institution'] ?? 'Institution unavailable' }}</p>
+                                <span class="mt-3 inline-flex w-fit items-center rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">{{ $sourceLabel }}</span>
+                            </article>
                         @endforeach
-                    </details>
+                    </div>
+                @else
+                    <div class="rounded-lg border border-slate-200 bg-white px-4 py-5 text-sm text-slate-600">No stored priority actions are available for this selection. Complete and validate records, then run institution analytics.</div>
+                @endif
+
+                <div class="mt-4 flex items-start gap-2 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500">
+                    <i class="fa-solid fa-circle-info mt-0.5 shrink-0" aria-hidden="true"></i>
+                    <p>Overall assessment uses the selected calculated results. Priority actions come from stored institution recommendations, ordered by overall ICT gap; source labels identify AI recommendations and fallback guidance.</p>
                 </div>
             </section>
             <div class="analytics-chart-grid">
@@ -314,127 +310,44 @@
 
             {{-- 4. INSTITUTION ACTION LIST --}}
             @unless(auth()->user()->isViewer())
-            <section id="institution-list" class="dashboard-card institution-priority-table overflow-hidden">
-                <div class="border-b border-gray-200 bg-gray-50 p-5">
-                    <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-                        <div>
-
-                            <h2 class="mt-1 text-base font-semibold text-gray-900">
-                                Institution Priority List
-                            </h2>
-
-                            <p class="mt-1 text-sm text-gray-500">
-                                Highest gap scores first, with the main concern and recommended first action.
-                            </p>
-                        </div>
-
-                        <form method="GET" action="{{ url()->current() }}"
-                            class="w-full xl:w-auto">
-                            <input type="hidden" name="date_from" value="{{ request('date_from') }}">
-                            <input type="hidden" name="date_to" value="{{ request('date_to') }}">
-                            @foreach (['sort', 'order'] as $filter)<input type="hidden" name="{{ $filter }}" value="{{ request($filter) }}">@endforeach
-                            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                                <div class="relative lg:col-span-1">
-                                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400"></i>
-
-                                    <input type="search" aria-label="Search institution" name="q" value="{{ request('q') }}"
-                                        placeholder="Search institution"
-                                        class="w-full rounded-lg border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm text-gray-700 transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
-                                </div>
-
-                                <select aria-label="Filter by barangay" name="barangay"
-                                    class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
-                                    <option value="">All Barangays</option>
-
-                                    @foreach ($barangays ?? [] as $barangay)
-                                        <option value="{{ $barangay->id }}"
-                                            @selected((string) request('barangay') === (string) $barangay->id)>
-                                            {{ $barangay->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-
-                                <select aria-label="Filter by institution type" name="type"
-                                    class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
-                                    <option value="">All Types</option>
-                                    <option value="School" @selected(request('type') === 'School')>School</option>
-                                    <option value="Barangay Hall" @selected(request('type') === 'Barangay Hall')>Barangay Hall</option>
-                                </select>
-
-                                <select aria-label="Filter by assessment status" name="risk"
-                                    class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 transition focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
-                                    <option value="">All Assessment Statuses</option>
-                                    <option value="assessed" @selected(request('risk') === 'assessed')>Assessed</option>
-                                    <option value="insufficient_data" @selected(request('risk') === 'insufficient_data')>
-                                        Insufficient Data
-                                    </option>
-                                </select>
-
-                                <div class="flex gap-2">
-                                    <button type="submit"
-                                        class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2">
-                                        <i class="fa-solid fa-filter text-xs"></i>
-                                        Apply
-                                    </button>
-
-                                    @if ($hasFilters)
-                                        <a href="{{ url()->current() }}"
-                                            class="inline-flex items-center justify-center rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2"
-                                            title="Clear all filters">
-                                            <i class="fa-solid fa-xmark"></i>
-                                        </a>
-                                    @endif
-                                </div>
+            <section id="institution-list" class="dashboard-card institution-priority-table overflow-hidden" aria-busy="false">
+                <div class="border-b border-slate-200 bg-slate-50 p-4">
+                    <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                        <h2 class="shrink-0 whitespace-nowrap text-lg font-bold text-slate-900">Priority List</h2>
+                        <form method="GET" action="{{ url()->current() }}" data-priority-filters class="flex min-w-0 flex-wrap items-center gap-2 xl:justify-end">
+                            <label for="priorityInstitutionSearch" class="sr-only">Search institution</label>
+                            <div class="relative w-full sm:w-44 xl:w-48">
+                                <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400" aria-hidden="true"></i>
+                                <input id="priorityInstitutionSearch" type="search" aria-label="Search institution" name="q" value="{{ request('q') }}" placeholder="Search institution" class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
                             </div>
-
-                            @if ($hasFilters)
-                                <div class="mt-3 flex flex-wrap items-center gap-2">
-                                    <span class="text-xs font-medium text-gray-500">Active filters:</span>
-
-                                    @if(request('q'))
-                                        <span class="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">
-                                            Search: "{{ request('q') }}"
-                                            <a href="{{ url()->current() }}?{{ http_build_query(array_filter(request()->except('q'))) }}"
-                                                class="text-gray-400 hover:text-gray-600">
-                                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                                            </a>
-                                        </span>
-                                    @endif
-
-                                    @if(request('barangay'))
-                                        @php
-                                            $selectedBarangay = collect($barangays ?? [])->firstWhere('id', request('barangay'));
-                                        @endphp
-                                        <span class="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">
-                                            Barangay: {{ $selectedBarangay->name ?? 'Unknown' }}
-                                            <a href="{{ url()->current() }}?{{ http_build_query(array_filter(request()->except('barangay'))) }}"
-                                                class="text-gray-400 hover:text-gray-600">
-                                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                                            </a>
-                                        </span>
-                                    @endif
-
-                                    @if(request('type'))
-                                        <span class="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">
-                                            Type: {{ request('type') }}
-                                            <a href="{{ url()->current() }}?{{ http_build_query(array_filter(request()->except('type'))) }}"
-                                                class="text-gray-400 hover:text-gray-600">
-                                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                                            </a>
-                                        </span>
-                                    @endif
-
-                                    @if(request('risk'))
-                                        <span class="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">
-                                            Status: {{ ucfirst(str_replace('_', ' ', request('risk'))) }}
-                                            <a href="{{ url()->current() }}?{{ http_build_query(array_filter(request()->except('risk'))) }}"
-                                                class="text-gray-400 hover:text-gray-600">
-                                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                                            </a>
-                                        </span>
-                                    @endif
-                                </div>
-                            @endif
+                            <label class="sr-only" for="priorityBarangayFilter">Filter by barangay</label>
+                            <select id="priorityBarangayFilter" name="barangay" class="min-w-[130px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
+                                <option value="">All Barangays</option>
+                                @foreach ($barangays ?? [] as $barangay)
+                                    <option value="{{ $barangay->id }}" @selected((string) request('barangay') === (string) $barangay->id)>{{ $barangay->name }}</option>
+                                @endforeach
+                            </select>
+                            <label class="sr-only" for="priorityTypeFilter">Filter by institution type</label>
+                            <select id="priorityTypeFilter" name="type" class="min-w-[105px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
+                                <option value="">All Types</option>
+                                <option value="School" @selected(request('type') === 'School')>School</option>
+                                <option value="Barangay Hall" @selected(request('type') === 'Barangay Hall')>Barangay Hall</option>
+                            </select>
+                            <label class="sr-only" for="priorityRiskFilter">Filter by assessment status</label>
+                            <select id="priorityRiskFilter" name="risk" class="min-w-[195px] rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-8 text-sm text-slate-700 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
+                                <option value="">All Assessment Statuses</option>
+                                <option value="assessed" @selected(request('risk') === 'assessed')>Assessed</option>
+                                <option value="insufficient_data" @selected(request('risk') === 'insufficient_data')>Insufficient Data</option>
+                            </select>
+                            <label class="sr-only" for="priorityAuditFilter">Filter by audit status</label>
+                            <select id="priorityAuditFilter" name="audit_status" class="min-w-[140px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
+                                <option value="all" @selected(request('audit_status', 'all') !== 'approved')>All Audit Records</option>
+                                <option value="approved" @selected(request('audit_status') === 'approved')>Approved Only</option>
+                            </select>
+                            <button type="button" data-priority-reset class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-red-200">
+                                <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset
+                            </button>
+                            <span data-priority-filter-status class="sr-only" role="status" aria-live="polite"></span>
                         </form>
                     </div>
                 </div>
@@ -596,6 +509,9 @@
 
                                                 <p class="mt-1 text-xs text-gray-500">
                                                     {{ $institution->type ?? 'Type not specified' }}
+                                                </p>
+                                                <p class="mt-1 text-[11px] text-gray-500">
+                                                    Latest audit: {{ $institution->latestAudit ? ucfirst(str_replace('_', ' ', $institution->latestAudit->validation_status)) : 'No audit submitted' }}
                                                 </p>
                                             </a>
                                         @else

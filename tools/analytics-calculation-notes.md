@@ -4,9 +4,9 @@ This change adds explicit recorded inputs. No migration was run against a local 
 
 ## Definition and formulas
 
-For newly encoded data, Active means deployed/in-service and may include defective units. Defective within Active is explicitly recorded inside that population. General Defective and Functional remain independent responses. Historical Active/Functional/Defective values are never relabeled, copied, or inferred.
+For newly encoded data, Active means deployed/in-service. General Defective is the count used for Infrastructure Deficit; Functional is a separate count except when Active is the only availability count entered, in which case Functional is automatically derived from Active. Historical counts are not backfilled or relabeled.
 
-- Infrastructure = SUM(defective_active_count) / SUM(active_count) * 100. Both inputs must be complete and valid across included rows; Active must be positive. Defective within Active cannot exceed Active, Total, or recorded general Defective.
+- Infrastructure Deficit = SUM(defective_count) / SUM(total_count) * 100. Both inputs must be complete and valid across included rows; Total must be positive.
 - Retirement proxy = SUM(retired_count) / SUM(total_count) * 100 with valid recorded required inputs and positive Total. It is not an equipment-age measure.
 - Connectivity = equal mean of per-connection rounded max(advertised - measured, 0) / advertised * 100. Each expected connection needs valid inputs. Explicit recorded advertised Mbps takes priority; otherwise a single unambiguous unit-bearing plan speed is parsed. Conflicting explicit/parsed values are invalid. Plan text remains intact. Prices, bare numbers, and legacy institution bandwidth are never used as advertised speed in the job.
 - Overall = (infrastructure + connectivity + retirement) / 3 only when all three are available. Scores use the existing two-decimal half-up rounding.
@@ -15,8 +15,8 @@ Unrelated Functional warnings do not suppress valid indicators. Unknown counts a
 
 ## Changes and locations
 
-- `database/migrations/2026_11_02_000001_add_explicit_analytics_inputs.php`: nullable integer ict_inventory.defective_active_count and nullable decimal(14,6) institution_internet_connections.advertised_download_mbps. No default zero, no backfill, existing column order preserved.
-- `app/Models/IctInventory.php`, `InstitutionInternetConnection.php`, `app/Services/InventoryCounts.php`, `app/Http/Controllers/IctInventoryController.php`, `PortalIctInventoryController.php`, `public/js/inventory-counts.js`, inventory Blade inputs/details: model, unified/single-item forms, inherited assigned-institution CRUD and existing API intake, validation, raw Functional provenance preservation, display.
+- `database/migrations/2026_11_02_000001_add_explicit_analytics_inputs.php`: nullable integer ict_inventory.defective_active_count (now deprecated and retained to avoid destructive removal of historical data) and nullable decimal(14,6) institution_internet_connections.advertised_download_mbps. No default zero, no backfill, existing column order preserved.
+- `app/Models/IctInventory.php`, `InstitutionInternetConnection.php`, `app/Services/InventoryCounts.php`, `app/Http/Controllers/IctInventoryController.php`, `PortalIctInventoryController.php`, `public/js/inventory-counts.js`, inventory Blade inputs/details: model, unified/single-item forms, inherited assigned-institution CRUD and existing API intake, validation, Active-only Functional derivation, display. The legacy defective_active_count database column remains unused and is not exposed.
 - `app/Services/InternetConnectionChanges.php`: explicitly merge partial updates and remove only requested connection numbers, validate state/speed conflicts, and save under the caller's transaction/institution lock. Omission does not delete a connection. Explicit service status and reported count are exposed in Q10.
 - `app/Services/IctGapBaselineCalculator.php`, `InternetConnectivityAssessment.php`, Python schemas/modeling/main: independent per-indicator validation, complete input metadata, partial results, conservative plan parsing, parity of scores and reasons.
 - `app/Jobs/ProcessInstitutionAnalytics.php`, `app/Observers/IctInventoryObserver.php`: new inputs in shared-scope payloads/change detection/source recheck; existing tokens and publication guards retained. Connection observer already invalidates on edits/removal. Persisted numbers are locally verified and correctly labeled `laravel_deterministic`; python_service_used separately records whether Python responded.
@@ -62,7 +62,7 @@ The checks do not replace a visual browser review or a real concurrent multi-wor
 
 ## Institution 76 still needs verified data
 
-- Explicit defective_active_count for every included saved inventory row, including confirmed zeros. Check the recorded Active population against the newly documented deployed/in-service definition; normalization of Active + Retired is not evidence of service status or Defective Active membership.
+- Verify Total and general Defective counts for every included saved inventory row, including confirmed zeros. The new Infrastructure Deficit score requires complete values for both fields.
 - Verified advertised_download_mbps for Internet connection 1, or a verified unambiguous unit-bearing plan speed. Keep plan text `2000` until corrected from evidence; do not infer 2000 Mbps or use the legacy 50 Mbps value.
 - Existing measured download 0.54 Mbps remains unchanged.
 

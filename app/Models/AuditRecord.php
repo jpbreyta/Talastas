@@ -36,6 +36,18 @@ class AuditRecord extends Model
     public const STATUS_FLAGGED = 'flagged';
     public const STATUS_REVISION_REQUIRED = 'revision_required';
 
+    public const REVIEWER_STATUSES = [
+        self::STATUS_VALIDATED,
+        self::STATUS_APPROVED,
+        self::STATUS_FLAGGED,
+        self::STATUS_REVISION_REQUIRED,
+    ];
+
+    public const ANALYTICS_TRIGGER_STATUSES = [
+        self::STATUS_VALIDATED,
+        self::STATUS_APPROVED,
+    ];
+
     public const STATUSES = [
         self::STATUS_PENDING,
         self::STATUS_VALIDATED,
@@ -43,6 +55,16 @@ class AuditRecord extends Model
         self::STATUS_FLAGGED,
         self::STATUS_REVISION_REQUIRED,
     ];
+
+    public function requiresReviewerAction(): bool
+    {
+        return in_array($this->validation_status, self::REVIEWER_STATUSES, true);
+    }
+
+    public function triggersAnalyticsRecalculation(): bool
+    {
+        return in_array($this->validation_status, self::ANALYTICS_TRIGGER_STATUSES, true);
+    }
 
     public function institution(): BelongsTo
     {

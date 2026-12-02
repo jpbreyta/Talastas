@@ -9,7 +9,7 @@
 @endphp
 <nav class="users-tabs" aria-label="Accounts and logs">
     @foreach ($userTabs as $key => $userTab)
-        <a href="{{ $userTab['url'] }}" @if ($activeTab === $key) aria-current="page" @endif>{{ $userTab['label'] }}</a>
+        <a href="{{ $userTab['url'] }}" data-no-global-loader @if ($activeTab === $key) aria-current="page" @endif>{{ $userTab['label'] }}</a>
     @endforeach
 </nav>
 <script>

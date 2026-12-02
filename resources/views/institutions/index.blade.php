@@ -54,7 +54,7 @@
 
         {{-- Sort and Filter Toolbar --}}
         <div class="shrink-0 border-b border-gray-200 bg-gray-50/70 px-5 py-2">
-            <form id="institutionListFilters" method="GET" action="{{ route('institutions.index') }}"
+            <form id="institutionListFilters" data-no-global-loader method="GET" action="{{ route('institutions.index') }}"
                 class="talastas-filter-controls flex flex-wrap items-center gap-4">
 
                 <div class="flex w-full flex-wrap items-center gap-4 sm:w-auto">
@@ -117,14 +117,7 @@
                 </div>
 
                 <div class="ml-auto flex shrink-0 items-center gap-4">
-                    <button type="submit" data-institution-apply
-                        class="inline-flex h-10 items-center gap-2 rounded-md border border-red-700 bg-transparent px-4 text-sm font-medium text-red-700 transition hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
-                        <x-loading-spinner data-apply-spinner hidden class="text-[#0F2C59]" />
-                        <i data-apply-icon class="fa-solid fa-filter text-xs" aria-hidden="true"></i>
-                        <span data-apply-label>Apply</span>
-                    </button>
-
-                    <a data-institution-reset href="{{ route('institutions.index') }}"
+                    <a data-institution-reset data-no-global-loader href="{{ route('institutions.index') }}"
                         class="inline-flex h-10 items-center gap-2 rounded-md border-0 bg-transparent px-4 text-sm font-medium text-gray-600 transition hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
                         <i class="fa-solid fa-rotate-left text-xs" aria-hidden="true"></i> Reset
                     </a>
@@ -140,10 +133,7 @@
                 <span data-institution-status-label>{{ number_format($institutions->total()) }} {{ $institutions->total() === 1 ? 'institution' : 'institutions' }}</span>
             </div>
         </div>
-        <div class="relative flex min-h-0 flex-1 flex-col">
-            @include('institutions._table-results')
-            <x-loading-overlay data-institution-loading label="Updating institutions…" />
-        </div>
+        @include('institutions._table-results')
 
         @if ($canManageInstitutions)
             @include('institutions.modals')

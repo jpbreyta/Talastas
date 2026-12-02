@@ -43,7 +43,7 @@ h2, h3 { page-break-after: avoid; }
 <div class="box"><strong>Planning follow-up:</strong> {{ $prescription['next_step'] }}</div>
 <h2>3. Institution priorities</h2>
 <table><thead><tr><th style="width: 38%">Institution / Barangay</th><th style="width: 15%">ICT gap</th><th>Status / Recommendation</th></tr></thead><tbody>
-@forelse($records as $record)<tr><td>{{ $record->institution?->name }}<br><span class="muted">{{ $record->institution?->barangay?->name ?? 'Unassigned' }} | {{ $record->institution?->type }}</span></td><td>{{ $record->gap_score !== null ? number_format($record->gap_score, 1).'%' : 'No data' }}</td><td>{{ str_replace('_', ' ', $record->risk_level ?? 'pending') }}<br>{{ \Illuminate\Support\Str::limit($record->policy_recommendation ?? 'Validate evidence and run analytics.', 350) }}</td></tr>
+@forelse($records as $record)<tr><td>{{ $record->institution?->name }}<br><span class="muted">{{ $record->institution?->barangay?->name ?? 'Unassigned' }} | {{ $record->institution?->type }}</span></td><td>{{ $record->gap_score !== null ? number_format($record->gap_score, 1).'%' : 'No data' }}</td><td>Assessment: {{ str_replace('_', ' ', $record->risk_level ?? 'pending') }}<br>Latest audit: {{ $record->institution?->latestAudit ? str_replace('_', ' ', $record->institution->latestAudit->validation_status) : 'No audit submitted' }}<br>{{ \Illuminate\Support\Str::limit($record->policy_recommendation ?? 'Validate evidence and run analytics.', 350) }}</td></tr>
 @empty<tr><td colspan="3">No analytics records match the selected filters.</td></tr>@endforelse
 </tbody></table>
 <h2>4. Assessment details</h2>

@@ -14,7 +14,6 @@
             'retired_count',
             $existingInventory?->retired_count
         ),
-        'defective_active_count' => old('defective_active_count', $existingInventory?->defective_active_count),
         'functional_count' => old('functional_count', $existingInventory?->functional_count),
         'defective_count' => old(
             'defective_count',
@@ -50,7 +49,7 @@
             </div>
 
             <div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
-                @foreach (['total_count' => 'Total', 'active_count' => 'Active', 'retired_count' => 'Retired', 'functional_count' => 'Functional', 'defective_count' => 'Defective', 'defective_active_count' => 'Defective within Active'] as $field => $label)
+                @foreach (['total_count' => 'Total', 'active_count' => 'Active', 'retired_count' => 'Retired', 'functional_count' => 'Functional', 'defective_count' => 'Defective'] as $field => $label)
                     <div class="min-w-0">
                         <label for="{{ $field }}" class="mb-1.5 block text-xs font-semibold text-gray-600">
                             {{ $label }} @if ($field === 'total_count')<span class="text-red-500">*</span>@endif
@@ -76,7 +75,7 @@
         </div>
     </section>
 
-    <p class="text-xs text-gray-500">Blank means unknown; 0 means confirmed zero. Active means deployed/in-service, including defective units. Defective within Active is a subset of Active and recorded general Defective. Functional remains separate.</p>
+    <p class="text-xs text-gray-500">Blank means unknown; 0 means confirmed zero. Active means deployed/in-service, including defective units. Functional is automatically set to Active when Active is the only availability count entered.</p>
     <p @if ($existingInventory?->availability_status === 'Availability Recorded') hidden @endif id="availabilityStatus" class="text-xs text-amber-700">{{ $existingInventory?->availability_status === 'Availability Recorded' ? '' : $existingInventory?->availability_status }}</p>
 
 </div>
@@ -84,14 +83,7 @@
 <script src="{{ asset('js/inventory-counts.js') }}?v={{ filemtime(public_path('js/inventory-counts.js')) }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    const ids = [
-        'total_count',
-        'active_count',
-        'retired_count',
-        'functional_count',
-        'defective_count',
-        'defective_active_count',
-    ];
+    const ids = ['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'];
 
     const fields = Object.fromEntries(
         ids.map((id) => [
@@ -103,7 +95,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const row = document.querySelector('[data-row-feedback]')?.closest('section');
     const message = row?.querySelector('[data-row-feedback]');
 
-    function validateCounts(checkRequired = false) {
+    function syncDerivedFunctional(changedField = null) {
+        const active = fields.active_count?.value ?? '';
+        const retired = fields.retired_count?.value ?? '';
+        const defective = fields.defective_count?.value ?? '';
+        const functional = fields.functional_count;
+        if (!functional) return;
+        const onlyActive = active !== '' && retired === '' && defective === '';
+        if (changedField === 'functional_count' && functional.value !== active) functional.dataset.autoDerived = 'false';
+        if (functional.dataset.autoDerived === 'true' && !onlyActive) {
+            functional.value = '';
+            functional.dataset.autoDerived = 'false';
+        }
+        if (onlyActive && (functional.value === '' || functional.dataset.autoDerived === 'true')) {
+            functional.value = active;
+            functional.dataset.autoDerived = 'true';
+        }
+    }
+
+    function validateCounts(checkRequired = false, changedField = null) {
+        syncDerivedFunctional(changedField);
         const values = Object.fromEntries(ids.map(id => [id, fields[id]?.value ?? '']));
         const errors = window.InventoryCounts.errors(values, true);
         if (checkRequired === true) {
@@ -121,11 +132,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return errors.length === 0;
     }
 
-    Object.values(fields).forEach((field) => {
-        field?.addEventListener(
-            'input',
-            validateCounts
-        );
+    Object.entries(fields).forEach(([id, field]) => {
+        field?.addEventListener('input', () => validateCounts(false, id));
     });
 
     document.getElementById('asset_name')?.addEventListener('input', () => validateCounts(true));
@@ -154,6 +162,8 @@ document.addEventListener('DOMContentLoaded', () => {
         saving = false;
         if (submitButton) { submitButton.disabled = false; submitButton.innerHTML = submitLabel; }
     });
+    const initialActive = fields.active_count?.value ?? '';
+    if (initialActive !== '' && (fields.retired_count?.value ?? '') === '' && (fields.defective_count?.value ?? '') === '' && (fields.functional_count?.value ?? '') === initialActive) fields.functional_count.dataset.autoDerived = 'true';
     validateCounts();
 });
 </script>

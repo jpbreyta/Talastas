@@ -4,12 +4,12 @@ import vm from 'node:vm';
 const context={window:{}};
 vm.runInNewContext(fs.readFileSync(new URL('../public/js/inventory-counts.js', import.meta.url),'utf8'),context);
 const counts=context.window.InventoryCounts;
-const base={total_count:'100',active_count:'80',retired_count:'20',functional_count:'60',defective_count:'15',defective_active_count:'10'};
+const base={total_count:'100',active_count:'80',retired_count:'20',functional_count:'60',defective_count:'15'};
 assert.equal(counts.errors(base,true).length,0);
-assert.equal(counts.errors({...base,defective_active_count:'81'},true).some(e=>e.field==='defective_active_count'),true);
-assert.equal(counts.errors({...base,defective_active_count:''},true).length,0);
-assert.equal(counts.errors({...base,defective_active_count:'0'},true).length,0);
-assert.equal(counts.status({...base,defective_active_count:''}),'Availability Partially Recorded');
+assert.equal(counts.status({total_count:'100',active_count:'80',retired_count:'',functional_count:'',defective_count:''}),'Availability Partially Recorded');
+assert.equal(counts.functionalValue({active_count:'80',retired_count:'',functional_count:'',defective_count:''}),'80');
+assert.equal(counts.functionalValue({active_count:'80',retired_count:'2',functional_count:'',defective_count:''}),'');
+assert.equal(counts.status({total_count:'100',active_count:'80',retired_count:'20',functional_count:'60',defective_count:'15'}),'Availability Recorded');
 assert.equal(counts.errors({...base,active_count:'90',retired_count:'50'},true).length,0);
 for (const path of ['create','_form-fields']) {
   const source=fs.readFileSync(new URL(`../resources/views/ict-inventory/${path}.blade.php`,import.meta.url),'utf8');

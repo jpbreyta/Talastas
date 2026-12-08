@@ -86,6 +86,12 @@ export function installAnalyticsPage() {
         }
     }
 
+    document.addEventListener('talastas:analytics-completed', () => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('page');
+        loadPriorityList(url, { history: 'replace' });
+    });
+
     if (!page.querySelector('[data-priority-filters]')) return;
 
     page.addEventListener('submit', event => {

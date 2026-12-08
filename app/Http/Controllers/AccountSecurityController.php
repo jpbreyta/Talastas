@@ -123,12 +123,8 @@ class AccountSecurityController extends Controller
 
     public function mfa(Request $request)
     {
-        abort_unless($request->user()->isAdmin(), 403);
         $trust = app(MfaDeviceTrust::class);
-        $mfaSatisfied = $trust->authorized($request->user(), $request);
-        $devices = $mfaSatisfied ? MfaTrustedDevice::where('user_id', $request->user()->id)->whereNotNull('trusted_at')->latest()->limit(20)->get() : collect();
-        $inactivityDays = $trust->inactivityDays();
-        $currentDeviceId = $request->session()->get('mfa_device_id');
+        $canTrustAnother = $trust->canTrustAnother($request->user());
         $reuseLoginPassword = app(\App\Services\PendingMfaLogin::class)->valid($request);
         $challenge = null;
         $deliveryError = null;
@@ -139,12 +135,28 @@ class AccountSecurityController extends Controller
         }
         $resendAfter = $challenge?->requested_at->copy()->addMinute()->timestamp ?? now()->addMinute()->timestamp;
 
-        return response()->view('security.mfa', compact('devices', 'inactivityDays', 'currentDeviceId', 'mfaSatisfied', 'reuseLoginPassword', 'challenge', 'deliveryError', 'resendAfter'))->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
+        return response()->view('security.mfa', [
+            'otpConfirmation' => true,
+            'reuseLoginPassword' => $reuseLoginPassword,
+            'challenge' => $challenge,
+            'deliveryError' => $deliveryError,
+            'resendAfter' => $resendAfter,
+            'canTrustAnother' => $canTrustAnother,
+        ])->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public function devices(Request $request)
+    {
+        $devices = MfaTrustedDevice::where('user_id', $request->user()->id)
+            ->whereNotNull('trusted_at')->latest()->limit(20)->get();
+        $currentDeviceId = $request->session()->get('mfa_device_id');
+
+        return response()->view('security.devices', compact('devices', 'currentDeviceId'))
+            ->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
     }
 
     public function sendMfaCode(Request $request, MfaService $service)
     {
-        abort_unless($request->user()->isAdmin(), 403);
         $service->send($request->user(), true);
 
         return back()->with('status', 'A new six-digit code was sent to your registered email. It expires in five minutes.');
@@ -152,15 +164,15 @@ class AccountSecurityController extends Controller
 
     public function verifyMfa(Request $request, MfaService $service)
     {
-        abort_unless($request->user()->isAdmin(), 403);
         $reuseLoginPassword = app(\App\Services\PendingMfaLogin::class)->valid($request);
         $data = $request->validate(['code' => ['required', 'digits:6'], 'password' => $reuseLoginPassword ? ['exclude'] : ['required', 'current_password'], 'trust_device' => ['sometimes', 'boolean']]);
         $user = $request->user();
         if (! $service->verify($user, $data['code'])) {
             throw ValidationException::withMessages(['code' => 'The email code is incorrect, expired, or already used. Request a new code if needed.']);
         }
+        $hadTrustedDeviceCapacity = app(MfaDeviceTrust::class)->canTrustAnother($user);
         try {
-            app(MfaDeviceTrust::class)->establish($user, $request, $request->boolean('trust_device'));
+            $trusted = app(MfaDeviceTrust::class)->establish($user, $request, $request->boolean('trust_device'));
         } catch (HttpException $exception) {
             if ($exception->getStatusCode() !== 409) {
                 throw $exception;
@@ -175,12 +187,15 @@ class AccountSecurityController extends Controller
             return redirect()->route('login')->with('status', 'Your sign-in could not be completed. Sign in again and request a new email code.');
         }
         $request->session()->forget('pending_mfa_login');
-        return redirect(app(\App\Services\AuthenticationDestination::class)->pull($request));
+        $response = redirect(app(\App\Services\AuthenticationDestination::class)->pull($request));
+        if ($request->boolean('trust_device') && ! $trusted && ! $hadTrustedDeviceCapacity) {
+            $response->with('status', 'Email verified. You already have three active trusted devices. Remove one before trusting this device.');
+        }
+        return $response;
     }
 
     public function revokeDevice(Request $request, string $device, MfaDeviceTrust $trust)
     {
-        abort_unless($request->user()->isAdmin(), 403);
         abort_unless(Str::isUuid($device), 404);
         MfaTrustedDevice::where('user_id', $request->user()->id)->whereKey($device)->firstOrFail();
         $request->validate(['current_password' => ['required', 'current_password'], 'confirmed' => ['required', 'accepted']]);
@@ -190,18 +205,18 @@ class AccountSecurityController extends Controller
             $trust->forgetCookie();
         }
 
-        return redirect()->route('security.mfa')->with('status', 'Browser access revoked. That browser must verify an email code again.');
+        return redirect()->route($device === $request->session()->get('mfa_device_id') ? 'security.mfa' : 'security.devices')
+            ->with('status', 'Device access revoked. That device must verify an email code again.');
     }
 
     public function revokeDevices(Request $request, MfaDeviceTrust $trust)
     {
-        abort_unless($request->user()->isAdmin(), 403);
         $request->validate(['current_password' => ['required', 'current_password'], 'confirmed' => ['required', 'accepted']]);
         $trust->revokeAll($request->user());
         $request->session()->forget(['mfa_version', 'mfa_device_id', 'mfa_fresh_at']);
         $trust->forgetCookie();
 
-        return redirect()->route('security.mfa')->with('status', 'All browser access revoked. Verify your email code before continuing.');
+        return redirect()->route('security.mfa')->with('status', 'All device access revoked. Verify your email code before continuing.');
     }
 
     public function revokeUserDevices(Request $request, User $user, MfaDeviceTrust $trust)
@@ -211,7 +226,7 @@ class AccountSecurityController extends Controller
         $request->validate(['current_password' => ['required', 'current_password'], 'confirmed' => ['required', 'accepted']]);
         $trust->revokeAll($user);
 
-        return back()->with('success', 'Browser access revoked. The account holder must verify an email code again.');
+        return back()->with('success', 'Trusted device access revoked. The account holder must verify an email code again.');
     }
 
 }

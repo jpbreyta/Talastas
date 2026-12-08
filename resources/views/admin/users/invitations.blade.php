@@ -63,7 +63,7 @@
                     <button type="submit" class="users-button" @disabled(!\App\Services\SecurityMail::available())>Send Invitation</button>
                 </fieldset>
             </form>
-            <a href="{{ route('security.mfa') }}" class="mt-5 inline-block text-xs text-gray-500 underline hover:text-red-900">Email verification and trusted browsers</a>
+            <a href="{{ route('security.devices') }}" class="mt-5 inline-block text-xs text-gray-500 underline hover:text-red-900">Trusted devices</a>
         </section>
         <section class="min-w-0 space-y-5 lg:col-span-3" aria-labelledby="historyHeading">
             <h2 id="historyHeading" class="text-lg font-semibold">Invitation history</h2>

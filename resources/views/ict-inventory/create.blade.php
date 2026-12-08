@@ -66,7 +66,7 @@
                     <ul class="mt-2 list-disc space-y-1 pl-5" data-save-errors></ul>
                 </details>
 
-                <form method="POST" novalidate
+                <form method="POST" novalidate data-no-global-loader
                     action="{{ route('ict-inventory.store') }}"
                     id="unifiedInventoryForm"
                     class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -649,12 +649,18 @@ document.addEventListener('DOMContentLoaded', () => {
             if (countFields.some(field => values[field] !== '') && !name) {
                 errors.push({field: 'asset_name', message: 'Enter an item name.'});
             }
+            const componentId = row.querySelector('[data-field="component_id"]')?.value ?? '';
             if (validate && hasRecordedData && name && rowsFor(tab).some(other => {
                 if (other === row) return false;
                 const otherValues = rowValues(other);
                 const otherRecorded = countFields.some(field => otherValues[field] !== '')
                     || Boolean(other.querySelector('[data-field="asset_id"]')?.value);
-                return otherRecorded && normalizeName(other.querySelector('[data-field="asset_name"]')?.value ?? '') === name;
+                if (!otherRecorded) return false;
+                const otherComponentId = other.querySelector('[data-field="component_id"]')?.value ?? '';
+                if (componentId && otherComponentId && componentId !== '0' && otherComponentId !== '0') {
+                    return componentId === otherComponentId;
+                }
+                return normalizeName(other.querySelector('[data-field="asset_name"]')?.value ?? '') === name;
             })) {
                 errors.push({field: 'asset_name', message: 'Each component name may appear only once in the same category.'});
             }
@@ -813,7 +819,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (firstInvalidTab === null && !form.checkValidity()) {
             event.preventDefault();
             const invalid = form.querySelector(':invalid');
-            activateTab(invalid?.closest('[data-inventory-panel]')?.dataset.inventoryPanel || 'connectivity');
+            const invalidTab = invalid?.closest('[data-inventory-panel]')?.dataset.inventoryPanel;
+            if (invalidTab) activateTab(invalidTab);
             form.reportValidity();
             window.TalastasToast?.notify('error', 'Please correct the highlighted inventory fields before saving.');
             return;
@@ -862,6 +869,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 navigating = true;
                 return;
             }
+            if (response.ok) {
+                window.TalastasToast?.notify('success', 'Inventory saved.');
+                window.location.reload();
+                navigating = true;
+                return;
+            }
             const errors = Object.entries(result.errors || {});
             const fallback = [];
             const rowErrors = new Map();
@@ -905,7 +918,7 @@ document.addEventListener('DOMContentLoaded', () => {
             errorPanel.hidden = errors.length > 0 && fallback.length === 0;
             errorPanel.querySelector('[data-save-error-title]').textContent = fallback.length
                 ? 'Check the highlighted details'
-                : (response.status === 419 ? 'Session expired. Refresh and try again.' : 'Unable to save. Please try again.');
+                : (errors.length > 0 ? 'Check the highlighted details' : (response.status === 419 ? 'Session expired. Refresh and try again.' : 'Unable to save. Please try again.'));
             window.TalastasToast?.notify('error', fallback[0] || Object.values(result.errors || {}).flat()[0]
                 || errorPanel.querySelector('[data-save-error-title]').textContent);
         } catch {

@@ -494,6 +494,10 @@ class GeminiService
                     $scores['risk_level']
                     ?? $analytics?->risk_level
                     ?? 'insufficient_data',
+                'result_completeness' => $scores['result_completeness'] ?? 'unavailable',
+                'included_metrics' => $scores['included_metrics'] ?? [],
+                'metric_coverage' => $scores['metric_coverage'] ?? '0 of 3 metrics',
+                'unavailable_reasons' => $scores['unavailable_reasons'] ?? [],
                 'infrastructure_deficit' =>
                     $this->scoreValue(
                         $scores,
@@ -566,8 +570,10 @@ BASELINE DEFINITIONS
 - Technological Obsolescence Proxy:
   Retired Applicable Units / Total Applicable Units x 100.
 - Overall ICT Gap:
-  arithmetic mean of the three core component percentages, available only when
-  all three components are available.
+  arithmetic mean of available core component percentages, excluding unavailable
+  components. Treat a partial result as limited evidence and use its included
+  metrics, coverage, and unavailable reasons to qualify any recommendation.
+  When no metric is available, treat the overall result as unavailable.
 
 Your role is PRESCRIPTIVE only: explain the deterministic result, identify
 evidence-based priorities, and formulate practical policy recommendations.

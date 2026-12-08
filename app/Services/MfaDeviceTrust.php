@@ -17,18 +17,21 @@ class MfaDeviceTrust
 
     public const MAX_AGE_DAYS = 30;
 
+    public const MAX_DEVICES = 3;
+
     /** A successfully verified email OTP authorizes protected actions for 24 hours. */
     public const FRESH_SECONDS = 86400;
 
-    public function inactivityDays(): int
+    public function canTrustAnother(User $user): bool
     {
-        return max(1, min(self::MAX_AGE_DAYS, (int) config('account-security.mfa_inactivity_days', 7)));
+        return MfaTrustedDevice::where('user_id', $user->id)->whereNotNull('trusted_at')
+            ->whereNull('revoked_at')->where('expires_at', '>', now())->count() < self::MAX_DEVICES;
     }
 
     /** Call only after an email code verification, never after cookie-based resumption. */
-    public function establish(User $user, Request $request, bool $trust): void
+    public function establish(User $user, Request $request, bool $trust): bool
     {
-        DB::transaction(function () use ($user, $request, $trust): void {
+        return DB::transaction(function () use ($user, $request, $trust): bool {
             $locked = User::lockForUpdate()->findOrFail($user->id);
             $verifiedAt = $locked->mfa_verified_at;
             $currentTime = now();
@@ -47,7 +50,8 @@ class MfaDeviceTrust
                 $this->invalidate($previous, 'mfa.trust.replaced');
             }
             $request->session()->regenerate();
-            $remember = $trust && $this->canUsePersistentTrust($request);
+            $hadCapacity = $this->canTrustAnother($locked);
+            $remember = $trust && $this->canUsePersistentTrust($request) && $hadCapacity;
             $token = $remember ? bin2hex(random_bytes(32)) : null;
             $device = MfaTrustedDevice::create([
                 'id' => (string) Str::uuid(), 'user_id' => $locked->id, 'security_version' => $locked->security_version,
@@ -67,9 +71,10 @@ class MfaDeviceTrust
             } else {
                 $this->forgetCookie();
                 if ($trust) {
-                    SecurityAudit::record('mfa.trust.transport_denied', $locked->id, 'denied');
+                    SecurityAudit::record($hadCapacity ? 'mfa.trust.transport_denied' : 'mfa.trust.limit_reached', $locked->id, 'denied');
                 }
             }
+            return $remember;
         });
     }
 
@@ -191,7 +196,7 @@ class MfaDeviceTrust
     public function failedPassword(Request $request, string $email): void
     {
         $user = User::whereRaw('LOWER(TRIM(email)) = ?', [strtolower(trim($email))])->first();
-        if (! $user || ! $user->isAdmin()) {
+        if (! $user) {
             return;
         }
         // Three failures in fifteen minutes require a factor even on otherwise trusted browsers.
@@ -226,22 +231,18 @@ class MfaDeviceTrust
 
     private function eligible(User $user): bool
     {
-        return $user->isAdmin() && $user->is_active && $user->email_mfa_confirmed_at
+        return $user->is_active && $user->email_mfa_confirmed_at
             && $user->mfa_verified_at && ! $user->mfa_secret;
     }
 
     private function challengeReason(MfaTrustedDevice $device, Request $request): string
     {
         if ($device->revoked_at) {
-            return 'This browser authorization was revoked. Verify your email code again.';
+            return 'This device authorization was revoked. Verify your email code again.';
         }
-        if ($device->expires_at->lte(now()) || $device->last_activity_at->lte(now()->subDays($this->inactivityDays()))) {
-            return 'Browser trust expired after inactivity or its maximum 30-day lifetime. Verify your email code again.';
+        if ($device->expires_at->lte(now())) {
+            return 'Device trust expired after 30 days. Verify your email code again.';
         }
-        if (! hash_equals($device->browser_hash, $this->browserHash($request)) || ! hash_equals($device->network_hash, $this->networkHash($request))) {
-            return 'Your browser or network context changed. This can happen when changing networks or using a VPN. Verify your email code again.';
-        }
-
         return 'A security change or unusual sign-in activity requires email verification again.';
     }
 
@@ -250,10 +251,8 @@ class MfaDeviceTrust
         if ($device->revoked_at) {
             return false;
         }
-        $expired = $device->expires_at->lte(now()) || $device->last_activity_at->lte(now()->subDays($this->inactivityDays()));
-        $suspicious = ! hash_equals($device->browser_hash, $this->browserHash($request))
-            || ! hash_equals($device->network_hash, $this->networkHash($request))
-            || RateLimiter::tooManyAttempts($this->riskKey($user), 3);
+        $expired = $device->expires_at->lte(now());
+        $suspicious = RateLimiter::tooManyAttempts($this->riskKey($user), 3);
         if (! $this->eligible($user) || $device->security_version !== (int) $user->security_version || $expired || $suspicious) {
             $this->invalidate($device, $suspicious ? 'mfa.trust.suspicious' : 'mfa.trust.expired');
 

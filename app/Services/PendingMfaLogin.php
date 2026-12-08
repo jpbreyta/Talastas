@@ -28,7 +28,7 @@ class PendingMfaLogin
         $user = $request->user();
         $time = $state['verified_at'] ?? 0;
 
-        return config('session.driver') !== 'cookie' && $user && $user->isAdmin() && $user->is_active
+        return config('session.driver') !== 'cookie' && $user && $user->is_active
             && ($state['user_id'] ?? null) === $user->id
             && ($state['security_version'] ?? null) === (int) $user->security_version
             && is_int($time) && $time <= now()->timestamp && $time > now()->timestamp - self::LIFETIME

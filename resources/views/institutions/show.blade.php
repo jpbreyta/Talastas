@@ -51,13 +51,15 @@
         };
 
         $riskKey = strtolower((string) ($analytics?->risk_level ?? 'insufficient_data'));
-        $riskLabel = $riskKey === 'assessed'
-            ? 'Assessed'
-            : 'Insufficient Data';
+        $assessmentCompleteness = data_get($recommendationDetails, 'assessment.result_completeness')
+            ?? ($riskKey === 'assessed' ? 'complete' : ($analytics?->gap_score !== null ? 'partial' : 'unavailable'));
+        $riskLabel = $assessmentCompleteness === 'complete'
+            ? 'Complete'
+            : ($assessmentCompleteness === 'partial' ? 'Partial' : 'Unavailable');
 
-        $riskClasses = $riskKey === 'assessed'
+        $riskClasses = $assessmentCompleteness === 'complete'
             ? 'border-blue-200 bg-blue-50 text-blue-700'
-            : 'border-gray-200 bg-gray-50 text-gray-600';
+            : ($assessmentCompleteness === 'partial' ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-gray-200 bg-gray-50 text-gray-600');
 
         $gapScore = $analytics?->gap_score;
         $gapProgress = $gapScore !== null
@@ -269,8 +271,8 @@
                             'value' => $analytics?->gap_score,
                             'icon' => 'fa-chart-line',
                             'icon_class' => 'bg-red-50 text-red-600',
-                            'formula' => '(Infrastructure Deficit + Connectivity Divide + Technological Obsolescence Proxy) / 3',
-                            'description' => 'Equal arithmetic mean of the three available core gap dimensions. The composite is unavailable when any core component is unavailable.',
+                            'formula' => 'Mean of available core gap dimensions; unavailable dimensions are excluded.',
+                            'description' => 'The Overall ICT Gap averages only calculated core dimensions. Partial results are labeled with metric coverage; no available dimensions means no score.',
                         ],
                         [
                             'key' => 'infrastructure_deficit_score',

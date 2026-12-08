@@ -147,6 +147,26 @@ class ProcessInstitutionAnalytics implements ShouldQueue
             throw $exception;
         }
 
+        // Keep a previously published usable result if a newer calculation has
+        // no usable metrics at all. The failed/incomplete run remains visible
+        // in logs and processing state but cannot erase the last good assessment.
+        if (($scores['result_completeness'] ?? null) === 'unavailable') {
+            $existing = InstitutionAnalytics::query()
+                ->where('institution_id', $institution->id)
+                ->where('processing_status', 'completed')
+                ->where('risk_level', 'assessed')
+                ->whereBetween('gap_score', [0, 100])
+                ->first();
+
+            if ($existing) {
+                Log::warning('Unavailable analytics result was not published over the previous complete assessment.', [
+                    'institution_id' => $institution->id,
+                    'processing_token' => $this->processingToken,
+                ]);
+                return;
+            }
+        }
+
         Log::info('Deterministic analytics scores ready.', [
             'institution_id' => $institution->id,
             'score_source' => $scoreSource,
@@ -231,7 +251,7 @@ class ProcessInstitutionAnalytics implements ShouldQueue
                     'technological_obsolescence_proxy' =>
                         'Retired applicable units / Total applicable units x 100.',
                     'overall_ict_gap' =>
-                        'Arithmetic mean of Infrastructure Deficit, Connectivity Divide, and Technological Obsolescence Proxy when all three are available. Missing values are not converted to zero.',
+                        'Arithmetic mean of available Infrastructure Deficit, Connectivity Divide, and Technological Obsolescence Proxy metrics. Missing values are excluded, never converted to zero; completeness and included metrics are recorded in assessment metadata.',
                 ],
             ]
         );
@@ -430,10 +450,13 @@ class ProcessInstitutionAnalytics implements ShouldQueue
 
         $overall = $scores['gap_score'] ?? null;
         if (is_numeric($overall)) {
-            $parts[] = 'The structured Overall ICT Gap is '.number_format((float) $overall, 2, '.', '').'%.'.
-                ' This is the arithmetic mean of the three available assessment dimensions.';
+            $completeness = $scores['result_completeness'] ?? 'complete';
+            $coverage = $scores['metric_coverage'] ?? '3 of 3 metrics';
+            $label = $completeness === 'partial' ? 'PARTIAL Overall ICT Gap' : 'Overall ICT Gap';
+            $parts[] = $label.' is '.number_format((float) $overall, 2, '.', '').'% ('.$coverage.').' .
+                ' This is the arithmetic mean of the available assessment dimensions only.';
         } else {
-            $parts[] = 'Overall ICT Gap is unavailable because one or more required assessment inputs are missing.';
+            $parts[] = 'Overall ICT Gap is UNAVAILABLE because none of the assessment dimensions could be calculated.';
         }
 
         return implode(' ', $parts);
@@ -555,6 +578,10 @@ class ProcessInstitutionAnalytics implements ShouldQueue
                 'risk_level' => 'required|in:assessed,insufficient_data',
                 'assessment_status' => 'required|in:assessed,insufficient_data',
                 'processing_status' => 'required|in:completed',
+                'result_completeness' => 'required|in:complete,partial,unavailable',
+                'included_metrics' => 'present|array',
+                'included_metrics.*' => 'required|in:infrastructure_deficit_score,connectivity_divide_score,technological_obsolescence_score',
+                'metric_coverage' => 'required|string',
                 'missing_inputs' => 'present|array',
                 'invalid_inputs' => 'present|array',
                 'unavailable_reasons' => 'present|array',
@@ -591,6 +618,16 @@ class ProcessInstitutionAnalytics implements ShouldQueue
 
             if ($data['risk_level'] !== $data['assessment_status']) {
                 throw new \UnexpectedValueException('Python analytics returned inconsistent assessment status values.');
+            }
+
+            $expectedCount = count($data['included_metrics']);
+            $expectedCompleteness = $expectedCount === 3 ? 'complete' : ($expectedCount > 0 ? 'partial' : 'unavailable');
+            if ($data['result_completeness'] !== $expectedCompleteness
+                || $data['metric_coverage'] !== $expectedCount.' of 3 metrics'
+                || count(array_unique($data['included_metrics'])) !== $expectedCount
+                || ($data['result_completeness'] === 'complete' && $data['risk_level'] !== 'assessed')
+                || ($data['result_completeness'] !== 'complete' && $data['risk_level'] !== 'insufficient_data')) {
+                throw new \UnexpectedValueException('Python analytics returned inconsistent completeness metadata.');
             }
 
             return $data;

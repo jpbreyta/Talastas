@@ -33,7 +33,7 @@ export function installAnalyticsPage() {
     function formUrl(form) {
         const url = new URL(window.location.href);
         url.searchParams.delete('page');
-        for (const name of ['q', 'barangay', 'type', 'risk', 'audit_status']) url.searchParams.delete(name);
+        for (const name of ['q', 'barangay', 'type', 'risk', 'audit_status', 'analysis_status']) url.searchParams.delete(name);
         new FormData(form).forEach((value, key) => {
             if (typeof value === 'string' && value !== '') url.searchParams.set(key, value);
         });
@@ -115,6 +115,7 @@ export function installAnalyticsPage() {
         form.elements.q.value = '';
         form.elements.barangay.value = '';
         form.elements.type.value = '';
+        form.elements.analysis_status.value = 'not_analyzed';
         form.elements.risk.value = '';
         form.elements.audit_status.value = 'all';
         loadPriorityList(new URL(form.action, window.location.href));

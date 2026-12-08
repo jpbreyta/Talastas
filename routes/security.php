@@ -16,6 +16,7 @@ Route::middleware('throttle:30,1,security-public:')->group(function () {
     Route::post('/forgot-password/reset', [Security::class, 'resetPassword'])->middleware('throttle:5,1,recovery-reset:')->name('security.recovery.reset');
 });
 Route::middleware(['auth:web', 'auth.session', 'account.secure'])->group(function () {
+    Route::get('/security/devices', [Security::class, 'devices'])->name('security.devices');
     Route::get('/security/mfa', [Security::class, 'mfa'])->name('security.mfa');
     Route::post('/security/mfa', [Security::class, 'verifyMfa'])->middleware('throttle:5,1,mfa-verify:')->name('security.mfa.verify');
     Route::post('/security/mfa/send', [Security::class, 'sendMfaCode'])->middleware('throttle:3,1,mfa-send:')->name('security.mfa.send');

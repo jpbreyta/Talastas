@@ -31,6 +31,7 @@
 
         <nav class="profile-menu-list" aria-label="Account menu">
             <a href="{{ route('profile.account') }}" class="profile-menu-item"><i class="fa-regular fa-user" aria-hidden="true"></i><span>My profile</span></a>
+            <a href="{{ route('security.devices') }}" class="profile-menu-item"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>Trusted devices</span></a>
             <a href="{{ route('legal.review') }}" class="profile-menu-item"><i class="fa-solid fa-file-circle-check" aria-hidden="true"></i><span>My Terms acknowledgement</span></a>
             @include('partials.legal-links', ['menu' => true])
         </nav>

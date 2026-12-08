@@ -34,11 +34,9 @@ class AuthController extends Controller
             $request->session()->regenerate();
             $request->session()->put('security_version', (int) $request->user()->security_version);
             $request->session()->forget(['mfa_version', 'mfa_device_id', 'mfa_fresh_at', 'mfa_enrollment', 'mfa_challenge_reason', 'pending_mfa_login']);
-            if ($request->user()->isAdmin()) {
-                if (! app(MfaDeviceTrust::class)->resume($request->user(), $request)) {
-                    app(\App\Services\PendingMfaLogin::class)->begin($request);
-                    return redirect()->route('security.mfa');
-                }
+            if (! app(MfaDeviceTrust::class)->resume($request->user(), $request)) {
+                app(\App\Services\PendingMfaLogin::class)->begin($request);
+                return redirect()->route('security.mfa');
             }
 
             if (app(LegalPolicies::class)->enforcementActive()

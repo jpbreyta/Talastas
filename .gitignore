@@ -28,3 +28,10 @@ Thumbs.db
 /tests/*
 !/tests/EmailVerificationTest.php
 !/tests/GroqAnalyticsTest.php
+!/tests/Unit/
+/tests/Unit/*
+!/tests/Unit/Services/
+/tests/Unit/Services/*
+!/tests/Unit/Services/EmailMfaServiceTest.php
+!/tests/Unit/Services/MfaDeviceTrustTest.php
+!/tests/Unit/Services/IctGapPartialAssessmentTest.php

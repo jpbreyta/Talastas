@@ -66,7 +66,8 @@
             || request()->filled('risk')
             || request('audit_status') === 'approved'
             || request()->filled('date_from')
-            || request()->filled('date_to');
+            || request()->filled('date_to')
+            || request('analysis_status', 'not_analyzed') !== 'all';
     @endphp
 
     <div class="analytics-dashboard min-h-full pb-6">
@@ -80,8 +81,8 @@
                             'label' => 'Overall ICT Gap',
                             'value' => $overallGap,
                             'icon' => 'fa-chart-line',
-                            'formula' => '(Infrastructure Deficit + Connectivity Divide + Technological Obsolescence Proxy) / 3',
-                            'description' => 'Mean of the three finalized core gap dimensions across institutions with complete core assessments.',
+                            'formula' => 'Mean institution score across complete assessments only.',
+                            'description' => 'Average of complete institution Overall ICT Gap scores. Partial institution scores are shown separately and excluded from this comparison.',
                         ],
                         [
                             'label' => 'Infrastructure Deficit',
@@ -120,7 +121,7 @@
                         <h2 class="text-lg font-bold text-slate-900">AI Prescription &amp; Planning Priorities</h2>
                     </div>
                     <span class="inline-flex w-fit items-center rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">
-                        {{ $prescription['complete_count'] }} of {{ $prescription['record_count'] }} Complete Records
+                        {{ $prescription['complete_count'] }} complete · {{ $prescription['partial_count'] ?? 0 }} partial · {{ $prescription['unavailable_count'] ?? 0 }} unavailable
                         <span class="mx-2 text-slate-300">•</span>
                         Mean Gap: {{ $prescription['average_gap'] === null ? 'Not calculated' : number_format($prescription['average_gap'], 1).'%' }}
                     </span>
@@ -333,6 +334,12 @@
                                 <option value="School" @selected(request('type') === 'School')>School</option>
                                 <option value="Barangay Hall" @selected(request('type') === 'Barangay Hall')>Barangay Hall</option>
                             </select>
+                            <label class="sr-only" for="priorityAnalysisStatusFilter">Filter by analysis status</label>
+                            <select id="priorityAnalysisStatusFilter" name="analysis_status" class="min-w-[160px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
+                                <option value="not_analyzed" @selected(request('analysis_status', 'not_analyzed') === 'not_analyzed')>Not Analyzed</option>
+                                <option value="analyzed" @selected(request('analysis_status') === 'analyzed')>Analyzed</option>
+                                <option value="all" @selected(request('analysis_status') === 'all')>All Institutions</option>
+                            </select>
                             <label class="sr-only" for="priorityRiskFilter">Filter by assessment status</label>
                             <select id="priorityRiskFilter" name="risk" class="min-w-[195px] rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-8 text-sm text-slate-700 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100">
                                 <option value="">All Assessment Statuses</option>
@@ -408,13 +415,13 @@
                                         (string) ($analytic->risk_level ?? 'insufficient_data')
                                     );
 
-                                    $riskLabel = $analytic->processing_status === 'failed' ? 'Calculation Failed' : ($riskLevel === 'assessed'
-                                        ? 'Assessed'
-                                        : 'Insufficient Data');
-
-                                    $riskBadge = $riskLevel === 'assessed'
-                                        ? 'bg-blue-100 text-blue-700'
-                                        : 'bg-gray-100 text-gray-700';
+                                    $isUsableAnalysis = $analytic->exists
+                                        && $analytic->processing_status === 'completed'
+                                        && $analytic->analysis_date !== null
+                                        && is_numeric($analytic->gap_score)
+                                        && (float) $analytic->gap_score >= 0
+                                        && (float) $analytic->gap_score <= 100
+                                        && $riskLevel === 'assessed';
 
                                     $recommendationDetails = $analytic->recommendations_detail;
 
@@ -428,6 +435,15 @@
                                     if (!is_array($recommendationDetails)) {
                                         $recommendationDetails = [];
                                     }
+
+                                    $resultCompleteness = data_get($recommendationDetails, 'assessment.result_completeness')
+                                        ?? ($isUsableAnalysis ? 'complete' : ($analytic->gap_score !== null ? 'partial' : 'unavailable'));
+                                    $riskLabel = $analytic->processing_status === 'failed'
+                                        ? 'Calculation Failed'
+                                        : ($resultCompleteness === 'complete' ? 'Complete' : ($resultCompleteness === 'partial' ? 'Partial' : (! $analytic->exists ? 'Not Analyzed' : 'Unavailable')));
+                                    $riskBadge = $resultCompleteness === 'complete'
+                                        ? 'bg-blue-100 text-blue-700'
+                                        : ($resultCompleteness === 'partial' ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700');
 
                                     $rowPriorities = $recommendationDetails['priorities'] ?? [];
 
@@ -538,6 +554,9 @@
                                             <span class="text-sm font-bold {{ $scoreTextClass($gapScore) }}">
                                                 {{ $gapScore !== null ? number_format($gapScore, 1) . '%' : '—' }}
                                             </span>
+                                            @if ($resultCompleteness === 'partial')
+                                                <span class="text-[10px] text-amber-700">{{ data_get($recommendationDetails, 'assessment.metric_coverage', 'Partial metrics') }}</span>
+                                            @endif
 
                                             <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold {{ $riskBadge }}">
                                                 {{ $riskLabel }}

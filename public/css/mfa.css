@@ -42,3 +42,23 @@ main:has(.mfa-card) > nav { justify-content: center; font-size: 11px; flex-wrap:
  .mfa-digit { font-size: 20px; border-radius: 7px; }
  .mfa-card h1 { font-size: 22px; }
 }
+
+/* OTP step inside the existing split-screen login panel. */
+.mfa-otp-page { height: 100vh; height: 100svh; min-height: 100vh; min-height: 100svh; }
+section:has(.mfa-split-panel) { padding-top: 1.5rem; padding-bottom: 1.5rem; overflow-y: auto; }
+.mfa-split-panel .mfa-otp-content { width: 100%; }
+.mfa-split-panel .mfa-info-banner { margin-top: 18px; padding: 11px 14px; border: 1px solid #d7e5f1; border-radius: 9px; background: #eff7fc; color: #264b67; font-size: 13px; line-height: 1.5; }
+.mfa-split-panel .mfa-verify-form { gap: 14px; }
+.mfa-split-panel .mfa-verify-form input:not([type=checkbox]):not(.mfa-digit) { width: 100%; min-height: 44px; margin-top: 7px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; font-size: 14px; }
+.mfa-split-panel .mfa-code-boxes { gap: 9px; }
+.mfa-split-panel .mfa-digit { aspect-ratio: 1.12; background: #f8fafc; font-size: 22px; }
+.mfa-split-panel :is(input, button, a):focus-visible { outline: 2px solid #7a1f2b; outline-offset: 3px; }
+.mfa-split-panel .mfa-resend-button { color: #74151b; font-size: 14px; font-weight: 600; text-decoration: underline; }
+.mfa-split-panel .mfa-resend-button:disabled { opacity: .55; cursor: wait; }
+.mfa-split-panel .mfa-signout { padding: 5px 12px; color: #64748b; font-size: 13px; text-decoration: underline; }
+@media (max-height: 760px) and (min-width: 1024px) {
+    section:has(.mfa-split-panel) { padding-top: 1rem; padding-bottom: 1rem; }
+    .mfa-split-panel > img { max-width: 320px; margin-bottom: 12px; }
+    .mfa-split-panel .mfa-info-banner { margin-top: 12px; }
+    .mfa-split-panel .mfa-verify-form { gap: 10px; }
+}

@@ -314,7 +314,10 @@
             <section id="institution-list" class="dashboard-card institution-priority-table overflow-hidden" aria-busy="false">
                 <div class="border-b border-slate-200 bg-slate-50 p-4">
                     <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                        <h2 class="shrink-0 whitespace-nowrap text-lg font-bold text-slate-900">Priority List</h2>
+                        <div class="flex items-baseline gap-2">
+                            <h2 class="shrink-0 whitespace-nowrap text-lg font-bold text-slate-900">Priority List</h2>
+                            <span data-priority-result-count class="text-xs font-medium text-slate-500">{{ number_format($filteredInstitutionCount ?? 0) }} institutions</span>
+                        </div>
                         <form method="GET" action="{{ url()->current() }}" data-priority-filters class="flex min-w-0 flex-wrap items-center gap-2 xl:justify-end">
                             <label for="priorityInstitutionSearch" class="sr-only">Search institution</label>
                             <div class="relative w-full sm:w-44 xl:w-48">

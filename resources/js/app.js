@@ -1053,6 +1053,7 @@ function installInstitutionAnalyticsRealtime() {
         try {
             await refreshInstitutionFragments();
             hideProcessing();
+            document.dispatchEvent(new CustomEvent('talastas:analytics-completed'));
         } catch (error) {
             showProcessingError(
                 error instanceof Error

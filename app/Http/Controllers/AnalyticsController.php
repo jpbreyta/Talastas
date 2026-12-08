@@ -78,6 +78,8 @@ class AnalyticsController extends Controller
             $institutionQuery->whereHas('institutionAnalytics', fn (Builder $query) => $this->applyUsableAnalytics($query));
         }
 
+        $filteredInstitutionCount = (clone $institutionQuery)->count();
+
         $institutions = $institutionQuery
             ->orderBy('name')
             ->paginate(15)
@@ -121,6 +123,7 @@ class AnalyticsController extends Controller
 
         return view('analytics', compact(
             'analytics',
+            'filteredInstitutionCount',
             'averageGapScore',
             'infrastructureDeficit',
             'connectivityDivide',
@@ -754,7 +757,17 @@ class AnalyticsController extends Controller
             ->whereNotNull('analysis_date')
             ->whereNotNull('gap_score')
             ->whereBetween('gap_score', [0, 100])
-            ->where('risk_level', 'assessed');
+            ->where(function (Builder $status): void {
+                $status->where('risk_level', 'assessed')
+                    ->orWhere(function (Builder $partial): void {
+                        $partial->where('risk_level', 'insufficient_data')
+                            ->where(function (Builder $availableMetric): void {
+                                $availableMetric->whereNotNull('infrastructure_deficit_score')
+                                    ->orWhereNotNull('connectivity_divide_score')
+                                    ->orWhereNotNull('technological_obsolescence_score');
+                            });
+                    });
+            });
     }
 
     private function applyIndexFilters(

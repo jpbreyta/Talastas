@@ -22,7 +22,7 @@ class AccountSecurityPreflight extends Command
             ['Session encryption', config('session.encrypt') ? 'enabled' : 'disabled: enable before rollout'],
             ['Debug', config('app.debug') ? 'enabled (local only)' : 'disabled'],
             ['Queue', config('queue.default')],
-            ['Admin browser inactivity limit', app(MfaDeviceTrust::class)->inactivityDays().' days (30-day absolute maximum)'],
+            ['Trusted device lifetime', MfaDeviceTrust::MAX_AGE_DAYS.' days'],
         ]);
         if (! $this->option('database')) {
             $this->line('Database not contacted. Use --database only after verifying this environment targets an authorized database.');

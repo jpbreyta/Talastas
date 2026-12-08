@@ -27,7 +27,7 @@ class EnsureAccountSecure
 
             return redirect()->route('login')->with('status', 'Please sign in again after your account security changed.');
         }
-        if ($user->isAdmin() && ! $request->routeIs('security.mfa*', 'logout', 'api.v1.auth.logout')) {
+        if (($request->hasSession() || $user->isAdmin()) && ! $request->routeIs('security.mfa*', 'logout', 'api.v1.auth.logout')) {
             $verified = $request->hasSession() ? app(MfaDeviceTrust::class)->authorized($user, $request)
              : ($user->email_mfa_confirmed_at && ! $user->mfa_secret && in_array('email-otp', $user->currentAccessToken()?->abilities ?? [], true));
             if (! $verified) {
@@ -41,7 +41,7 @@ class EnsureAccountSecure
         }
 
         $response = $next($request);
-        if ($user->isAdmin() && $request->hasSession() && $response->getStatusCode() < 400) {
+        if ($request->hasSession() && $response->getStatusCode() < 400) {
             app(MfaDeviceTrust::class)->touch($user, $request);
         }
 

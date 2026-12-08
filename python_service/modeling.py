@@ -221,12 +221,20 @@ def calculate(data):
     connection_reason = messages[0] if connection_score is None and messages else None
     if connection_reason:
         missing.append('complete_internet_connection_inputs')
-    values = [infra, connection_score, retired]
-    overall = round_score(sum(values) / 3) if all(value is not None for value in values) else None
-    status = 'assessed' if overall is not None else 'insufficient_data'
+    metric_values = {
+        'infrastructure_deficit_score': infra,
+        'connectivity_divide_score': connection_score,
+        'technological_obsolescence_score': retired,
+    }
+    included_metrics = [key for key, value in metric_values.items() if value is not None]
+    count = len(included_metrics)
+    overall = round_score(sum(metric_values[key] for key in included_metrics) / count) if count else None
+    completeness = 'complete' if count == 3 else ('partial' if count else 'unavailable')
+    status = 'assessed' if completeness == 'complete' else 'insufficient_data'
     return dict(gap_score=overall, risk_level=status, infrastructure_deficit_score=infra,
                 connectivity_divide_score=connection_score, technological_obsolescence_score=retired,
-                processing_status='completed', assessment_status=status, missing_inputs=missing, invalid_inputs=invalid,
+                processing_status='completed', assessment_status=status, result_completeness=completeness,
+                included_metrics=included_metrics, metric_coverage=f'{count} of 3 metrics', missing_inputs=missing, invalid_inputs=invalid,
                 unavailable_reasons={key: value for key, value in [
                     ('infrastructure_deficit_score', infra_reason), ('connectivity_divide_score', connection_reason),
                     ('technological_obsolescence_score', retired_reason)] if value is not None},

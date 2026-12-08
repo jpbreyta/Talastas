@@ -8,12 +8,31 @@ class AnalyticsPrescription
 {
     public function build(Collection $records): array
     {
-        $complete = $records->filter(fn ($row) => $row->gap_score !== null);
+        $completeness = fn ($row): string => data_get($row->recommendations_detail, 'assessment.result_completeness')
+            ?? ($row->risk_level === 'assessed'
+                && $row->gap_score !== null
+                && $row->infrastructure_deficit_score !== null
+                && $row->connectivity_divide_score !== null
+                && $row->technological_obsolescence_score !== null
+                    ? 'complete'
+                    : ($row->gap_score !== null ? 'partial' : 'unavailable'));
+        $complete = $records->filter(fn ($row) => $completeness($row) === 'complete'
+            && $row->risk_level === 'assessed'
+            && $row->processing_status === 'completed'
+            && $row->analysis_date !== null
+            && $row->gap_score !== null
+            && $row->gap_score >= 0
+            && $row->gap_score <= 100
+            && $row->infrastructure_deficit_score !== null
+            && $row->connectivity_divide_score !== null
+            && $row->technological_obsolescence_score !== null);
+        $partial = $records->filter(fn ($row) => $completeness($row) === 'partial' && $row->processing_status === 'completed' && $row->gap_score !== null && $row->gap_score >= 0 && $row->gap_score <= 100);
+        $unavailable = $records->filter(fn ($row) => $row->processing_status !== 'completed' || $completeness($row) === 'unavailable' || $row->gap_score === null || !is_numeric($row->gap_score) || $row->gap_score < 0 || $row->gap_score > 100);
         $dimensions = collect([
             'Infrastructure Deficit' => 'infrastructure_deficit_score',
             'Connectivity Divide' => 'connectivity_divide_score',
             'Technological Obsolescence Proxy' => 'technological_obsolescence_score',
-        ])->map(fn ($field, $label) => ['label' => $label, 'score' => $records->whereNotNull($field)->avg($field)])
+        ])->map(fn ($field, $label) => ['label' => $label, 'score' => $records->filter(fn ($row) => $row->processing_status === 'completed' && is_numeric($row->{$field}) && $row->{$field} >= 0 && $row->{$field} <= 100)->avg($field)])
             ->filter(fn ($item) => $item['score'] !== null)->sortByDesc('score');
         $concern = $dimensions->first();
         $planningAction = match ($concern['label'] ?? null) {
@@ -22,7 +41,8 @@ class AnalyticsPrescription
             'Technological Obsolescence Proxy' => 'Prioritize validating retired ICT inventory and reviewing replacement needs against current operational requirements; retirement alone does not establish equipment age.',
             default => 'Complete inventory and connectivity evidence before selecting an investment priority.',
         };
-        $actions = $records->sortByDesc('gap_score')->flatMap(function ($row) {
+        $actionRecords = $records->filter(fn ($row) => $row->gap_score !== null || $row->infrastructure_deficit_score !== null || $row->connectivity_divide_score !== null || $row->technological_obsolescence_score !== null);
+        $actions = $actionRecords->sortByDesc('gap_score')->flatMap(function ($row) {
             $details = $row->recommendations_detail ?? [];
             $priorities = $row->ai_priorities ?: ($details['priorities'] ?? []);
             if (!is_array($priorities)) {
@@ -44,11 +64,13 @@ class AnalyticsPrescription
         return [
             'record_count' => $records->count(),
             'complete_count' => $complete->count(),
+            'partial_count' => $partial->count(),
+            'unavailable_count' => $unavailable->count(),
             'average_gap' => $complete->isEmpty() ? null : round($complete->avg('gap_score'), 2),
             'dimensions' => $dimensions->values()->all(),
             'summary' => $complete->isEmpty()
-                ? 'No complete ICT gap assessments are available for this selection. Complete inventory and connectivity evidence before prioritizing investments.'
-                : sprintf('%d of %d selected analytics records have complete scores. The mean ICT gap is %.1f%%.%s', $complete->count(), $records->count(), $complete->avg('gap_score'), $concern ? sprintf(' The largest measured driver is %s (%.1f%%).', $concern['label'], $concern['score']) : ''),
+                ? sprintf('No complete ICT gap assessments are available. %d partial and %d unavailable records are present; use only their available indicators as limited evidence and complete the missing inventory or connectivity inputs.', $partial->count(), $unavailable->count())
+                : sprintf('%d of %d selected analytics records have complete scores. The mean ICT gap of complete records is %.1f%%.%s%s', $complete->count(), $records->count(), $complete->avg('gap_score'), $concern ? sprintf(' The largest measured driver is %s (%.1f%%).', $concern['label'], $concern['score']) : '', $partial->isNotEmpty() || $unavailable->isNotEmpty() ? sprintf(' %d partial and %d unavailable records are excluded from the mean.', $partial->count(), $unavailable->count()) : ''),
             'actions' => $actions->all(),
             'next_step' => $records->count() > $complete->count()
                 ? $planningAction . ' Validate incomplete inventory and bandwidth measurements before finalizing the investment plan.'

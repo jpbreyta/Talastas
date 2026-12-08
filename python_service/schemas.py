@@ -44,6 +44,9 @@ class AnalysisResult(BaseModel):
     connectivity_method: str
     processing_status: str = 'completed'
     assessment_status: str
+    result_completeness: Literal['complete', 'partial', 'unavailable']
+    included_metrics: list[str]
+    metric_coverage: str
     missing_inputs: list[str]
     invalid_inputs: dict[str, str]
     unavailable_reasons: dict[str, str]

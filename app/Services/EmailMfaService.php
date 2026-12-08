@@ -21,7 +21,7 @@ class EmailMfaService
 
         return DB::transaction(function () use ($user, $resend) {
             $locked = User::lockForUpdate()->findOrFail($user->id);
-            abort_unless($locked->isAdmin() && $locked->is_active
+            abort_unless($locked->is_active
                 && $locked->security_version === (int) $user->security_version, 403);
             $context = $this->context();
             $row = EmailVerificationCode::where('user_id', $locked->id)->where('context_hash', $context)->lockForUpdate()->first();
@@ -107,7 +107,7 @@ class EmailMfaService
             }
             $row = $query->lockForUpdate()->first();
             if (
-                ! $locked->is_active || ! $locked->isAdmin() || $locked->security_version !== (int) $user->security_version
+                ! $locked->is_active || $locked->security_version !== (int) $user->security_version
                 || ! $row || $row->security_version !== $locked->security_version || $row->consumed_at
                 || ! $row->expires_at->isFuture() || $row->attempts >= 5 || ! $row->code_hash
             ) {

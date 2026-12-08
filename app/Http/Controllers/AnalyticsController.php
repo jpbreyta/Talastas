@@ -30,6 +30,9 @@ class AnalyticsController extends Controller
 
         // Editors see only institutions they are assigned to.
         // Viewers see city-wide aggregate only (no per-institution rows).
+        $analysisStatus = $request->query('analysis_status', 'not_analyzed');
+        $request->merge(['analysis_status' => $analysisStatus]);
+
         $analyticsQuery = $this->activeAnalyticsQuery();
 
         if ($user->isEditor()) {
@@ -54,13 +57,51 @@ class AnalyticsController extends Controller
                 $direction
             );
         } else {
-            $analyticsQuery->orderByRaw('CASE WHEN gap_score IS NULL THEN 1 ELSE 0 END')->orderBy('gap_score', $direction);
+            $analyticsQuery->orderByRaw("CASE WHEN risk_level = 'assessed' AND infrastructure_deficit_score IS NOT NULL AND connectivity_divide_score IS NOT NULL AND technological_obsolescence_score IS NOT NULL AND gap_score IS NOT NULL THEN 0 ELSE 1 END")->orderBy('gap_score', $direction);
         }
 
-        $analytics = $analyticsQuery
-            ->orderBy('institution_analytics.id')
+        $institutionQuery = Institution::query()
+            ->with(['institutionAnalytics', 'barangay:id,name', 'latestAudit'])
+            ->where('is_active', true)
+            ->whereIn('type', ['School', 'Barangay Hall']);
+
+        if ($user->isEditor()) {
+            $institutionQuery->whereHas('assignedUsers', fn (Builder $assigned) => $assigned->whereKey($user->id));
+        } elseif ($user->isViewer()) {
+            $institutionQuery->whereRaw('1 = 0');
+        }
+
+        $this->applyInstitutionSelectionFilters($institutionQuery, $request);
+        if ($analysisStatus === 'not_analyzed') {
+            $institutionQuery->whereDoesntHave('institutionAnalytics', fn (Builder $query) => $this->applyUsableAnalytics($query));
+        } elseif ($analysisStatus === 'analyzed') {
+            $institutionQuery->whereHas('institutionAnalytics', fn (Builder $query) => $this->applyUsableAnalytics($query));
+        }
+
+        $institutions = $institutionQuery
+            ->orderBy('name')
             ->paginate(15)
             ->withQueryString();
+
+        $analytics = $institutions->through(function (Institution $institution): InstitutionAnalytics {
+            $record = $institution->institutionAnalytics;
+            $isUsable = $record
+                && $record->processing_status === 'completed'
+                && $record->analysis_date !== null
+                && is_numeric($record->gap_score)
+                && $record->gap_score >= 0
+                && $record->gap_score <= 100
+                && $record->risk_level === 'assessed';
+
+            $analytics = $isUsable ? $record : new InstitutionAnalytics([
+                'processing_status' => $record?->processing_status,
+            ]);
+            $analytics->setRelation('institution', $institution);
+            if (! $isUsable) {
+                $analytics->id = 'institution-'.$institution->id;
+            }
+            return $analytics;
+        });
 
         $summary = $this->summaryData($request, $reportingSelection);
 
@@ -106,7 +147,7 @@ class AnalyticsController extends Controller
             $query->whereRaw('1 = 0');
         }
         $analytics = $query
-            ->orderByRaw('CASE WHEN gap_score IS NULL THEN 1 ELSE 0 END')
+            ->orderByRaw("CASE WHEN risk_level = 'assessed' AND infrastructure_deficit_score IS NOT NULL AND connectivity_divide_score IS NOT NULL AND technological_obsolescence_score IS NOT NULL AND gap_score IS NOT NULL THEN 0 ELSE 1 END")
             ->orderByDesc('gap_score')
             ->get();
 
@@ -514,7 +555,7 @@ class AnalyticsController extends Controller
             'ict-gap-analytics-' . now()->format('Y-m-d-His') . '.csv';
 
         $analyticsQuery = $this->activeAnalyticsQuery()
-            ->orderByRaw('CASE WHEN gap_score IS NULL THEN 1 ELSE 0 END')
+            ->orderByRaw("CASE WHEN risk_level = 'assessed' AND infrastructure_deficit_score IS NOT NULL AND connectivity_divide_score IS NOT NULL AND technological_obsolescence_score IS NOT NULL AND gap_score IS NOT NULL THEN 0 ELSE 1 END")
             ->orderByDesc('gap_score');
 
         $this->applyIndexFilters($analyticsQuery, $request);
@@ -593,7 +634,7 @@ class AnalyticsController extends Controller
         abort_unless($request->user()->isAdmin() || $request->user()->isViewer(), 403);
         $query = $this->activeAnalyticsQuery();
         $this->applyIndexFilters($query, $request);
-        $records = $query->orderByDesc('gap_score')->get();
+        $records = $query->orderByRaw("CASE WHEN risk_level = 'assessed' AND infrastructure_deficit_score IS NOT NULL AND connectivity_divide_score IS NOT NULL AND technological_obsolescence_score IS NOT NULL AND gap_score IS NOT NULL THEN 0 ELSE 1 END")->orderByDesc('gap_score')->get();
         $prescription = app(AnalyticsPrescription::class)->build($records);
         $summary = $this->summaryData($request);
         $generatedAt = now()->timezone('Asia/Manila');
@@ -677,6 +718,45 @@ class AnalyticsController extends Controller
             });
     }
 
+    private function applyInstitutionSelectionFilters(Builder $query, Request $request): void
+    {
+        $search = trim((string) $request->query('q', ''));
+        if ($search !== '') {
+            $query->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($search).'%']);
+        }
+        if (is_numeric($request->query('barangay')) && (int) $request->query('barangay') > 0) {
+            $query->where('barangay_id', (int) $request->query('barangay'));
+        }
+        if (in_array($request->query('type'), ['School', 'Barangay Hall'], true)) {
+            $query->where('type', $request->query('type'));
+        }
+        if ($request->query('audit_status') === 'approved') {
+            $query->whereHas('latestAudit', fn (Builder $audit) => $audit->where('validation_status', 'approved'));
+        }
+
+        $risk = $request->query('risk');
+        $dateFrom = $request->query('date_from');
+        $dateTo = $request->query('date_to');
+        if (in_array($risk, ['assessed', 'insufficient_data'], true) || $dateFrom || $dateTo) {
+            $query->whereHas('institutionAnalytics', function (Builder $analytics) use ($risk, $dateFrom, $dateTo): void {
+                if (in_array($risk, ['assessed', 'insufficient_data'], true)) {
+                    $analytics->where('risk_level', $risk);
+                }
+                if ($dateFrom) $analytics->where('analysis_date', '>=', Carbon::parse($dateFrom)->startOfDay());
+                if ($dateTo) $analytics->where('analysis_date', '<=', Carbon::parse($dateTo)->endOfDay());
+            });
+        }
+    }
+
+    private function applyUsableAnalytics(Builder $query): void
+    {
+        $query->where('processing_status', 'completed')
+            ->whereNotNull('analysis_date')
+            ->whereNotNull('gap_score')
+            ->whereBetween('gap_score', [0, 100])
+            ->where('risk_level', 'assessed');
+    }
+
     private function applyIndexFilters(
         Builder $query,
         Request $request
@@ -687,6 +767,7 @@ class AnalyticsController extends Controller
             'type' => 'nullable|string|max:50',
             'risk' => 'nullable|string|max:50',
             'audit_status' => ['nullable', Rule::in(['all', 'approved'])],
+            'analysis_status' => ['nullable', Rule::in(['not_analyzed', 'analyzed', 'all'])],
             'sort' => 'nullable|string|max:50',
             'order' => 'nullable|string|max:10',
             'date_from' => 'nullable|date_format:Y-m-d',
@@ -754,13 +835,14 @@ class AnalyticsController extends Controller
         }
 
         $aggregate = $aggregateQuery
-            ->selectRaw('AVG(gap_score) AS average_gap_score')
-            ->selectRaw('AVG(infrastructure_deficit_score) AS infrastructure_deficit_score')
-            ->selectRaw('AVG(connectivity_divide_score) AS connectivity_divide_score')
-            ->selectRaw('AVG(technological_obsolescence_score) AS technological_obsolescence_score')
-            ->selectRaw('SUM(CASE WHEN gap_score IS NOT NULL THEN 1 ELSE 0 END) AS analyzed_institution_count')
-            ->selectRaw("SUM(CASE WHEN risk_level = 'assessed' THEN 1 ELSE 0 END) AS assessed_count")
-            ->selectRaw("SUM(CASE WHEN risk_level = 'insufficient_data' THEN 1 ELSE 0 END) AS insufficient_data_count")
+            ->selectRaw("AVG(CASE WHEN risk_level = 'assessed' AND infrastructure_deficit_score IS NOT NULL AND connectivity_divide_score IS NOT NULL AND technological_obsolescence_score IS NOT NULL THEN gap_score ELSE NULL END) AS average_gap_score")
+            ->selectRaw('AVG(CASE WHEN processing_status = \'completed\' AND infrastructure_deficit_score BETWEEN 0 AND 100 THEN infrastructure_deficit_score ELSE NULL END) AS infrastructure_deficit_score')
+            ->selectRaw('AVG(CASE WHEN processing_status = \'completed\' AND connectivity_divide_score BETWEEN 0 AND 100 THEN connectivity_divide_score ELSE NULL END) AS connectivity_divide_score')
+            ->selectRaw('AVG(CASE WHEN processing_status = \'completed\' AND technological_obsolescence_score BETWEEN 0 AND 100 THEN technological_obsolescence_score ELSE NULL END) AS technological_obsolescence_score')
+            ->selectRaw("SUM(CASE WHEN processing_status = 'completed' AND analysis_date IS NOT NULL AND gap_score BETWEEN 0 AND 100 AND risk_level = 'assessed' AND infrastructure_deficit_score IS NOT NULL AND connectivity_divide_score IS NOT NULL AND technological_obsolescence_score IS NOT NULL THEN 1 ELSE 0 END) AS analyzed_institution_count")
+            ->selectRaw("SUM(CASE WHEN processing_status = 'completed' AND analysis_date IS NOT NULL AND gap_score BETWEEN 0 AND 100 AND risk_level = 'assessed' AND infrastructure_deficit_score IS NOT NULL AND connectivity_divide_score IS NOT NULL AND technological_obsolescence_score IS NOT NULL THEN 1 ELSE 0 END) AS assessed_count")
+            ->selectRaw("SUM(CASE WHEN processing_status = 'completed' AND analysis_date IS NOT NULL AND risk_level = 'insufficient_data' AND gap_score BETWEEN 0 AND 100 AND (infrastructure_deficit_score IS NULL OR connectivity_divide_score IS NULL OR technological_obsolescence_score IS NULL) THEN 1 ELSE 0 END) AS partial_count")
+            ->selectRaw("SUM(CASE WHEN risk_level = 'insufficient_data' AND (gap_score IS NULL OR gap_score < 0 OR gap_score > 100) THEN 1 ELSE 0 END) AS unavailable_count")
             ->selectRaw('MAX(analysis_date) AS latest_analysis_date')
             ->first();
 
@@ -788,6 +870,8 @@ class AnalyticsController extends Controller
                 $analysisCoveragePercentage,
 
             'assessed' => (int) ($aggregate?->assessed_count ?? 0),
+            'partial' => (int) ($aggregate?->partial_count ?? 0),
+            'unavailable' => (int) ($aggregate?->unavailable_count ?? 0),
             'insufficient_data' =>
                 (int) ($aggregate?->insufficient_data_count ?? 0),
 
@@ -844,7 +928,14 @@ class AnalyticsController extends Controller
             )
             ->where('institutions.is_active', true)
             ->whereIn('institutions.type', ['School', 'Barangay Hall'])
-            ->whereNotNull('institution_analytics.gap_score');
+            ->whereNotNull('institution_analytics.gap_score')
+            ->whereBetween('institution_analytics.gap_score', [0, 100])
+            ->where('institution_analytics.processing_status', 'completed')
+            ->whereNotNull('institution_analytics.analysis_date')
+            ->where('institution_analytics.risk_level', 'assessed')
+            ->whereNotNull('institution_analytics.infrastructure_deficit_score')
+            ->whereNotNull('institution_analytics.connectivity_divide_score')
+            ->whereNotNull('institution_analytics.technological_obsolescence_score');
 
         if ($request) {
             $selected = $selection ? clone $selection : $this->activeAnalyticsQuery();
@@ -911,6 +1002,8 @@ class AnalyticsController extends Controller
     {
         return InstitutionAnalytics::query()
             ->where($field, '>', 0)
+            ->whereBetween($field, [0, 100])
+            ->where('processing_status', 'completed')
             ->whereHas('institution', function (Builder $query): void {
                 $query
                     ->where('is_active', true)

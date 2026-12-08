@@ -446,7 +446,7 @@
             function updateLegend() {
                 legendMetricLabel.textContent = (metricDefinitions[activeMetric] || metricDefinitions.gap_score).shortLabel;
                 const explanations = {
-                    gap_score: 'Average of infrastructure, connectivity, and retirement-based scores, available only when all three can be calculated. Higher percentages mean a larger ICT gap.',
+                    gap_score: 'Average of available infrastructure, connectivity, and retirement-based scores. Partial results use only calculable metrics and should be interpreted with their coverage label. Higher percentages mean a larger measured ICT gap.',
                     infrastructure_deficit_score: 'Defective units within active applicable equipment, as a percentage of active applicable equipment. Higher percentages mean a larger gap.',
                     connectivity_divide_score: 'Average download-speed shortfall against advertised speeds across recorded Internet connections. Confirmed no Internet service scores 100%. Higher percentages mean a larger gap.',
                     technological_obsolescence_score: 'Retired applicable units as a percentage of total applicable units. This is a retirement proxy, not equipment age. Higher percentages mean a larger gap.'

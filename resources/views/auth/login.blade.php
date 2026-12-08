@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>TALASTAS | Sign In</title>
+    <title>TALASTAS | {{ ($otpConfirmation ?? false) ? 'Check your email' : 'Sign In' }}</title>
 
     <link rel="icon" type="image/png" href="{{ asset('images/logo_ict_mapping.png') }}">
 
@@ -13,6 +13,9 @@
 
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if ($otpConfirmation ?? false)
+        <link rel="stylesheet" href="{{ asset('css/mfa.css') }}">
+    @endif
 
     <style>
         /*
@@ -306,7 +309,7 @@
 <body class="antialiased bg-[#F8F6F6]">
 @include('partials.global-loader')
 
-    <main class="min-h-svh flex">
+    <main class="{{ ($otpConfirmation ?? false) ? 'mfa-otp-page' : 'min-h-svh' }} flex">
 
         <!-- ============================================================
              LEFT SIDE - TALASTAS BRANDING
@@ -464,11 +467,11 @@
                         <span class="text-[#E7C36C]">Aksyon.</span>
                     </h2>
                     <p class="mt-5 text-2xl xl:text-3xl leading-tight font-bold tracking-tight text-[#F4BF57]">
-                        May EBA, May Alam!
+                        EBA ang may alam!
                     </p>
                     <p class="mt-4 flex max-w-sm flex-col gap-1 text-sm leading-relaxed text-white/70">
+                        <span>Walang hulaan, datos ang basehan.</span>
                         <span>Matalinong pagmamapa.</span>
-                        <span>Maaasahang impormasyon.</span>
                         <span>Mas mabilis na aksyon para sa Lipa.</span>
                     </p>
                 </div>
@@ -525,12 +528,71 @@
             "
         >
 
-            <div class="min-w-0 w-full max-w-107.5">
+            <div class="min-w-0 w-full max-w-107.5 {{ ($otpConfirmation ?? false) ? 'mfa-split-panel' : '' }}">
 
                 <img src="{{ asset('images/LandScapeBG.png') }}"
                     alt="TALASTAS - GIS-Based ICT Mapping System" width="866" height="288"
                     class="mb-5 block h-auto w-full max-w-[336px] sm:max-w-[380px]">
 
+                @if ($otpConfirmation ?? false)
+                    <div class="mfa-otp-content">
+                        <span class="mb-4 block h-0.5 w-12 bg-[#D6A84B]" aria-hidden="true"></span>
+                        <h1 class="text-3xl sm:text-[36px] leading-tight font-bold tracking-tight text-slate-900">Check your email</h1>
+                        <p class="mt-1.5 text-sm leading-relaxed text-slate-600 font-medium">Enter the six-digit code sent to your registered email.</p>
+
+                        <p role="status" class="mfa-info-banner">Verify your email code on this browser.</p>
+                        @if (session('status'))
+                            <p role="status" class="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{{ session('status') }}</p>
+                        @endif
+                        @if ($errors->any())
+                            <div role="alert" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                                @foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach
+                            </div>
+                        @endif
+
+                        <p class="mt-4 text-sm text-slate-700">Email: <strong class="break-all">{{ auth()->user()->email }}</strong></p>
+                        @if ($deliveryError)
+                            <p role="alert" class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{{ $deliveryError }}</p>
+                        @elseif ($challenge && !$challenge->consumed_at)
+                            <p role="status" class="mt-2 text-sm text-slate-600">A verification code was sent to your email.</p>
+                        @endif
+
+                        <form method="POST" action="{{ route('security.mfa.verify') }}" class="mfa-verify-form mt-5">
+                            @csrf
+                            @if (!$reuseLoginPassword)
+                                <label class="block text-sm font-medium text-slate-700">Current password
+                                    <input placeholder="Current password" name="password" type="password" required autocomplete="current-password">
+                                </label>
+                            @endif
+                            <div class="mfa-code-entry">
+                                <div id="mfaCodeBoxes" class="mfa-code-boxes" role="group" aria-label="Six-digit email code" hidden>
+                                    @for ($digit = 0; $digit < 6; $digit++)
+                                        <input type="text" class="mfa-digit" inputmode="numeric" pattern="[0-9]" maxlength="6"
+                                            aria-label="Digit {{ $digit + 1 }} of 6" autocomplete="{{ $digit === 0 ? 'one-time-code' : 'off' }}">
+                                    @endfor
+                                </div>
+                                <label id="mfaCodeFallback" class="block text-sm font-medium text-slate-700">Six-digit code
+                                    <input id="mfaCodeValue" name="code" placeholder="123456" inputmode="numeric" pattern="[0-9]{6}"
+                                        maxlength="6" required autocomplete="one-time-code" spellcheck="false">
+                                </label>
+                            </div>
+                            <p class="text-xs text-slate-600">Codes expire in 5 minutes.</p>
+                            <label class="mfa-trust">
+                                <input type="checkbox" name="trust_device" value="1" @disabled(!$canTrustAnother)>
+                                <span>Trust this device for 30 days (up to 3 devices)</span>
+                            </label>
+                            <button type="submit" class="mfa-primary">Verify</button>
+                        </form>
+                        <form method="POST" action="{{ route('security.mfa.send') }}" class="mt-3 text-center">
+                            @csrf
+                            <button type="submit" data-resend-after="{{ $resendAfter }}" class="mfa-resend-button">Resend code</button>
+                        </form>
+                        <form method="POST" action="{{ route('logout') }}" class="mt-3 text-center">
+                            @csrf
+                            <button type="submit" class="mfa-signout">Sign out</button>
+                        </form>
+                    </div>
+                @else
                 <!-- ====================================================
                      LOGIN HEADER
                 ===================================================== -->
@@ -613,7 +675,8 @@
             @if (session('status'))
                 <p role="status" class="mt-4 text-center text-sm text-red-900">{{ session('status') }}</p>
             @endif
-            <div class="flex justify-center text-center text-slate-600 [&>nav]:justify-center">@include('partials.legal-links')</div>
+                @endif
+                <div class="mt-6 flex justify-center text-center text-slate-600 [&>nav]:justify-center">@include('partials.legal-links')</div>
 
             </div>
 
@@ -621,6 +684,29 @@
 
     </main>
 
+    @if ($otpConfirmation ?? false)
+        <script src="{{ asset('js/mfa-code.js') }}" defer></script>
+        <script>
+            (() => {
+                const button = document.querySelector('[data-resend-after]');
+                if (!button) return;
+                const update = () => {
+                    const seconds = Math.max(0, Number(button.dataset.resendAfter) - Math.floor(Date.now() / 1000));
+                    button.disabled = seconds > 0;
+                    button.textContent = seconds ? `Resend code in ${seconds}s` : 'Resend code';
+                };
+                update();
+                const timer = setInterval(() => {
+                    update();
+                    if (!button.disabled) clearInterval(timer);
+                }, 1000);
+            })();
+            document.querySelectorAll('form').forEach(form => form.addEventListener('submit', () => {
+                const button = form.querySelector('button[type="submit"]');
+                if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+            }));
+        </script>
+    @else
     <!-- ================================================================
          PASSWORD VISIBILITY
     ================================================================= -->
@@ -641,6 +727,7 @@
             });
         });
     </script>
+    @endif
 
 </body>
 </html>

@@ -458,6 +458,8 @@ class IctInventoryController extends Controller
 
     protected function storeUnifiedInventory(Request $request)
     {
+        $this->normalizeStaleSectionComponentIds($request);
+
         $rules = [
             'removed_asset_ids' => ['sometimes', 'array', 'max:800'],
             'removed_asset_ids.*' => ['integer', 'distinct'],
@@ -473,10 +475,7 @@ class IctInventoryController extends Controller
                 'integer',
                 Rule::exists('institutions', 'id'),
             ],
-            'sections' => [
-                'required',
-                'array',
-            ],
+            'sections' => ['sometimes', 'array'],
         ];
 
         foreach (['isp', 'plan', 'allocation', 'validity', 'context'] as $field) {
@@ -589,7 +588,9 @@ class IctInventoryController extends Controller
                                 ? $identity->name
                                 : (string) ($item['asset_name'] ?? '')
                         );
-                        $identityKey = $name !== '' ? 'name:'.$name : null;
+                        $identityKey = $identity?->is_standard && $submittedComponentId > 0
+                            ? 'component:'.$submittedComponentId
+                            : ($name !== '' ? 'name:'.$name : null);
                         if ($identityKey !== null && collect(['total_count', 'active_count', 'retired_count', 'functional_count', 'defective_count'])->contains(fn ($field) => isset($item[$field]) && $item[$field] !== '')) {
                             if (isset($seen[$identityKey])) {
                                 $validator->errors()->add(
@@ -688,7 +689,7 @@ class IctInventoryController extends Controller
                     self::COMPONENT_TYPES
                     as $componentType
                 ) {
-                    if (! array_key_exists($componentType, $validated['sections'])) {
+                    if (! array_key_exists($componentType, $validated['sections'] ?? [])) {
                         continue;
                     }
                     $items = (array) data_get(
@@ -735,6 +736,56 @@ class IctInventoryController extends Controller
         return redirect()
             ->route('ict-inventory.index')
             ->with('success', $message);
+    }
+
+    /**
+     * Older forms can retain component IDs from a previous component seed set.
+     * Resolve those IDs by the submitted standard component name, but only
+     * within the same inventory section and only when there is one exact match.
+     */
+    private function normalizeStaleSectionComponentIds(Request $request): void
+    {
+        $sections = $request->input('sections');
+        if (! is_array($sections)) {
+            return;
+        }
+
+        $components = $this->inventoryComponents();
+        foreach (self::COMPONENT_TYPES as $componentType) {
+            $items = data_get($sections, "{$componentType}.items", []);
+            if (! is_array($items)) {
+                continue;
+            }
+
+            foreach ($items as $index => $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+
+                $componentId = (int) ($item['component_id'] ?? 0);
+                $component = $componentId > 0 ? $components->firstWhere('id', $componentId) : null;
+                if ($component?->component_type === $componentType) {
+                    continue;
+                }
+
+                $name = $this->normalizeInventoryName((string) ($item['asset_name'] ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+
+                $matches = $components->filter(fn (IctComponent $candidate) =>
+                    $candidate->is_standard
+                    && $candidate->component_type === $componentType
+                    && $this->normalizeInventoryName($candidate->name) === $name
+                );
+
+                if ($matches->count() === 1) {
+                    data_set($sections, "{$componentType}.items.{$index}.component_id", (string) $matches->first()->id);
+                }
+            }
+        }
+
+        $request->merge(['sections' => $sections]);
     }
 
     private function syncInventorySection(

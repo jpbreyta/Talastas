@@ -24,7 +24,11 @@
             ->merge(is_array($recordedConnectivity) ? ($recordedConnectivity['messages'] ?? []) : [])
             ->flatten()->filter(fn ($message) => is_string($message) && filled($message))
             ->reject(fn ($message) => in_array($message, $unavailableReasons, true))->unique();
-        $hasUnavailableMetrics = $analytics->gap_score === null
+        $resultCompleteness = $storedAssessment['result_completeness'] ?? ($analytics->gap_score === null ? 'unavailable' : 'complete');
+        $metricCoverage = $storedAssessment['metric_coverage'] ?? null;
+        $includedMetrics = $storedAssessment['included_metrics'] ?? [];
+        $hasUnavailableMetrics = $resultCompleteness !== 'complete'
+            || $analytics->gap_score === null
             || $analytics->infrastructure_deficit_score === null
             || $analytics->connectivity_divide_score === null
             || $analytics->technological_obsolescence_score === null;
@@ -33,9 +37,13 @@
     <div class="space-y-3 text-sm leading-6">
         @if ($hasUnavailableMetrics)
             <section class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5" aria-label="Assessment limitations">
-                <p class="text-xs font-semibold text-amber-900">Partial assessment</p>
+                <p class="text-xs font-semibold text-amber-900">{{ strtoupper($resultCompleteness) }} assessment{{ $metricCoverage ? ' · '.$metricCoverage : '' }}</p>
                 <p class="mt-1 text-xs leading-5 text-amber-900">
-                    Some indicators could not be calculated from the recorded data. Treat available percentages as limited signals, not a complete ranking of need.
+                @if ($resultCompleteness === 'unavailable')
+                    No overall score could be calculated. Record valid inventory and connectivity inputs before comparing this institution.
+                @else
+                    The Overall ICT Gap is the mean of available indicators only. Treat it as limited evidence, not a complete ranking of need.
+                @endif
                 </p>
                 @if ($assessmentIssues->isNotEmpty())
                     <ul class="mt-2 list-disc space-y-1 pl-4 text-xs leading-5 text-amber-900">
@@ -51,7 +59,9 @@
 
         <p class="text-xs leading-5 text-gray-700">
             @if ($analytics->gap_score === null)
-                Overall ICT Gap is unavailable because some required inputs are missing or invalid.
+                Overall ICT Gap is unavailable because none of the indicators could be calculated.
+            @elseif ($resultCompleteness === 'partial')
+                PARTIAL Overall ICT Gap is {{ number_format((float) $analytics->gap_score, 1) }}% ({{ $metricCoverage ?? (count($includedMetrics).' of 3 metrics') }}).
             @else
                 Overall ICT Gap is {{ number_format((float) $analytics->gap_score, 1) }}%.
             @endif

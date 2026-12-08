@@ -67,15 +67,35 @@ class IctGapBaselineCalculator
             $invalid[$key] = $message;
         }
         $scores = [$infrastructure, $connectivity['score'], $retirement];
-        $overall = !in_array(null, $scores, true) ? round(array_sum($scores) / 3, 2) : null;
+        $metricKeys = [
+            'infrastructure_deficit_score',
+            'connectivity_divide_score',
+            'technological_obsolescence_score',
+        ];
+        $availableScores = array_values(array_filter($scores, fn ($score) => $score !== null));
+        $includedMetrics = array_keys(array_filter(
+            array_combine($metricKeys, $scores),
+            fn ($score) => $score !== null
+        ));
+        $availableCount = count($availableScores);
+        $completeness = match ($availableCount) {
+            3 => 'complete',
+            1, 2 => 'partial',
+            default => 'unavailable',
+        };
+        $overall = $availableCount > 0 ? round(array_sum($availableScores) / $availableCount, 2) : null;
+        $riskLevel = $completeness === 'complete' ? 'assessed' : 'insufficient_data';
         return [
             'gap_score' => $overall,
-            'risk_level' => $overall === null ? 'insufficient_data' : 'assessed',
+            'risk_level' => $riskLevel,
             'infrastructure_deficit_score' => $infrastructure,
             'connectivity_divide_score' => $connectivity['score'],
             'technological_obsolescence_score' => $retirement,
             'processing_status' => 'completed',
-            'assessment_status' => $overall === null ? 'insufficient_data' : 'assessed',
+            'assessment_status' => $riskLevel,
+            'result_completeness' => $completeness,
+            'included_metrics' => $includedMetrics,
+            'metric_coverage' => $availableCount.' of 3 metrics',
             'missing_inputs' => $missing,
             'invalid_inputs' => $invalid,
             'unavailable_reasons' => array_filter([
@@ -125,7 +145,7 @@ class IctGapBaselineCalculator
                 throw new \UnexpectedValueException('Python analytics result does not match the verified local calculation for '.$field.'.');
             }
         }
-        foreach (['risk_level', 'assessment_status', 'processing_status', 'missing_inputs', 'invalid_inputs', 'unavailable_reasons', 'inventory_inputs'] as $field) {
+        foreach (['risk_level', 'assessment_status', 'processing_status', 'result_completeness', 'included_metrics', 'metric_coverage', 'missing_inputs', 'invalid_inputs', 'unavailable_reasons', 'inventory_inputs'] as $field) {
             if (($result[$field] ?? null) != $local[$field]) {
                 throw new \UnexpectedValueException('Python analytics result does not match the verified local calculation for '.$field.'.');
             }
@@ -134,7 +154,7 @@ class IctGapBaselineCalculator
         return array_replace($local, collect($result)->only([
             'gap_score', 'risk_level', 'infrastructure_deficit_score',
             'connectivity_divide_score', 'technological_obsolescence_score',
-            'processing_status', 'assessment_status', 'missing_inputs',
+            'processing_status', 'assessment_status', 'result_completeness', 'included_metrics', 'metric_coverage', 'missing_inputs',
             'invalid_inputs', 'unavailable_reasons', 'inventory_inputs',
         ])->all());
     }
